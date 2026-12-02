@@ -9,7 +9,8 @@
 import { h, render } from "preact";
 import { useState, useMemo, useEffect, useRef } from "preact/hooks";
 import htm from "htm";
-import { MASZYNY, CENNIK, PAPIER_FORMATY, WYCINKA } from "../engine/config.js";
+import { MASZYNY, CENNIK, PAPIER_FORMATY, WYCINKA, OPIEKUNOWIE, PRODUKTY } from "../engine/config.js";
+import { tekstWyceny } from "../engine/tekst.js";
 import { planuj, wariantFormatki, wloknoFormatki } from "../engine/cut.js";
 import { porownaj, wyroznione, cenaArkusza } from "../engine/pricing.js";
 import { bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA } from "../engine/magazyn.js";
@@ -34,7 +35,10 @@ const merge = (def, saved) => {
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 export const zlecenieDomyslne = () => ({
-  nazwa: "", klient: "",
+  nazwa: "", klient: "", produkt: "", opiekun: "",
+  uwagiKlient: "", uwagiProdukcja: "",
+  tekstReczny: null,   // tekst wyceny poprawiony ręcznie (null = generowany z wyceny)
+  tekstCena: false,    // dołączyć cenę do tekstu
   uzytek: { w: 90, h: 50, wlokno: "dlugi" },
   naklad: 500, wzory: 1, zwyzkaArkuszy: 0, montaz: 0,
   arkusz: { format: "b1", a: 700, b: 1000, wlokno: "dlugie" },
@@ -101,8 +105,21 @@ function Grubosc({ label = "Grubość", value, onChange }) {
     <${Num} unit=${jedn} value=${pokaz} onChange=${(v) => onChange(jedn === "mm" ? Math.round(v * 1000) : v)} />
   </div>`;
 }
-function Txt({ label, value, onChange, placeholder }) {
-  return html`<label class="f"><span class="f__label">${label}</span><input type="text" value=${value} placeholder=${placeholder} onInput=${(e) => onChange(e.target.value)} /></label>`;
+function Txt({ label, value, onChange, placeholder, list }) {
+  return html`<label class="f"><span class="f__label">${label}</span><input type="text" value=${value} placeholder=${placeholder} list=${list} onInput=${(e) => onChange(e.target.value)} /></label>`;
+}
+function Area({ label, value, onChange, placeholder, hint, rows = 3, readOnly = false }) {
+  return html`<label class="f">${label && html`<span class="f__label">${label}</span>`}<textarea rows=${rows} value=${value} placeholder=${placeholder} readOnly=${readOnly} onInput=${(e) => onChange && onChange(e.target.value)}></textarea>
+    ${hint && html`<span class="f__hint">${hint}</span>`}</label>`;
+}
+// Kopiowanie do schowka (z rezerwą dla przeglądarek bez dostępu do schowka)
+async function kopiuj(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch {}
+  try { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand("copy"); a.remove(); return ok; } catch { return false; }
+}
+function Kopiuj({ tekst, label = "Kopiuj" }) {
+  const [ok, setOk] = useState(false);
+  return html`<button class="btn is--primary" onClick=${async () => { if (await kopiuj(tekst)) { setOk(true); setTimeout(() => setOk(false), 1600); } }}>${ok ? "Skopiowano" : label}</button>`;
 }
 function Sel({ label, value, options, onChange, hint }) {
   return html`<label class="f">${label && html`<span class="f__label">${label}</span>`}
@@ -164,8 +181,8 @@ function PapierPicker({ label, db, value, onText, onPick }) {
 }
 
 // ===== Formularz zlecenia =====
-function Zlecenie({ z, up, M, C, db, edytujWKartotece }) {
-  const [open, setOpen] = useState(() => ({ produkt: true, drukowy: true, papier: true, druk: true, wyk: false, ...store.get("kk.groups", {}) }));
+function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
+  const [open, setOpen] = useState(() => ({ produkt: true, drukowy: true, papier: true, druk: true, wyk: false, uwagi: true, ...store.get("kk.groups", {}) }));
   const tg = (k) => () => { const n = { ...open, [k]: !open[k] }; setOpen(n); store.set("kk.groups", n); };
   const T = z.technologie;
   const setT = (k) => (v) => up((x) => { x.technologie[k] = v; });
@@ -185,9 +202,13 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece }) {
       <p class="note">Użytek → arkusz, z którego drukujesz → arkusz, który kupujesz i tniesz. Kalkulator liczy resztę i pokazuje warianty.</p>
     </div>
     <div class="grid2">
-      <${Txt} label="Zlecenie" value=${z.nazwa} placeholder="np. wizytówki" onChange=${(v) => up((x) => { x.nazwa = v; })} />
+      <${Txt} label="Nazwa wyceny" value=${z.nazwa} placeholder="np. Wizytówki kaszerowane z HS" onChange=${(v) => up((x) => { x.nazwa = v; })} />
       <${Txt} label="Klient" value=${z.klient} placeholder="—" onChange=${(v) => up((x) => { x.klient = v; })} />
+      <${Txt} label="Produkt" value=${z.produkt} placeholder="np. Wizytówki" list="kk-produkty" onChange=${(v) => up((x) => { x.produkt = v; })} />
+      <${Sel} label="Opiekun" value=${z.opiekun} onChange=${(v) => up((x) => { x.opiekun = v; })}
+        options=${[["", "—"], ...opiekunowie.map((o) => [o.ini, `${o.ini} · ${o.imie}`])]} />
     </div>
+    <datalist id="kk-produkty">${PRODUKTY.map((p) => html`<option value=${p} />`)}</datalist>
 
     <${Group} id="produkt" title="1  Użytek" open=${open.produkt} toggle=${tg("produkt")}
       summary=${`${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm · spady ${mm(z.rozcinka)} · ${z.naklad} szt.${z.wzory > 1 ? ` · ${z.wzory} wzory` : ""}`}>
@@ -338,6 +359,14 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece }) {
         <${Check} label="Wysyłka" checked=${z.wysylka} onChange=${(v) => up((x) => { x.wysylka = v; })} />
       </div>
     </${Group}>
+
+    <${Group} id="uwagi" title="Uwagi" open=${open.uwagi} toggle=${tg("uwagi")}
+      summary=${[z.uwagiKlient?.trim() && "dla klienta", z.uwagiProdukcja?.trim() && "dla produkcji"].filter(Boolean).join(" · ") || "brak"}>
+      <${Area} label="Uwagi dla klienta" value=${z.uwagiKlient} onChange=${(v) => up((x) => { x.uwagiKlient = v; })}
+        placeholder="np. termin realizacji 7 dni roboczych od akceptacji projektu" hint="Trafiają do tekstu wyceny i zlecenia." />
+      <${Area} label="Uwagi dla produkcji" value=${z.uwagiProdukcja} onChange=${(v) => up((x) => { x.uwagiProdukcja = v; })}
+        placeholder="np. folia złota, tłoczyć po kaszerowaniu" hint="Tylko dla produkcji: karta cięcia i karta zlecenia. Klient ich nie widzi." />
+    </${Group}>
   </div>`;
 }
 
@@ -367,6 +396,7 @@ function ArkuszSVG({ plan, s, M }) {
         items.push(html`<rect x=${x + m + i * (uw + G)} y=${y + (p.h - ny * uh - (ny - 1) * G) / 2 + j * (uh + G)} width=${uw} height=${uh} fill="none" stroke="#111" stroke-opacity=".35" vector-effect="non-scaling-stroke" />`);
       return html`<g><rect x=${x} y=${y} width=${p.w} height=${p.h} fill=${p.rot ? "#e9e9e4" : "#fff"} stroke="#111" vector-effect="non-scaling-stroke" />${items}</g>`;
     })}
+    ${s.kanapki && s.kanapki.uklad.map((k) => html`<rect x=${ob + k.x} y=${ob + k.y} width=${k.w} height=${k.h} fill="none" stroke="#111" stroke-width="2.5" stroke-dasharray="10 5" vector-effect="non-scaling-stroke" />`)}
     <${GrainLines} w=${A.w} h=${A.h} axis=${A.grain} />
   </svg>`;
 }
@@ -396,10 +426,16 @@ function Karta({ z, plan, s, M }) {
   const kroki = [];
   const bezCiecia = s.ciecia.arkusz === 0;
   kroki.push([`Arkusz ${A.w} × ${A.h} mm, włókno ∥ boku ${A.grain === "x" ? A.w : A.h} mm${bezCiecia ? " — drukujemy na całym arkuszu" : ` — obciąć krawędzie po ${M.gilotyna.obciecieArkusza} mm`}`, `${s.arkuszy} ark.`]);
-  if (!f.netto && !bezCiecia) kroki.push([`Pociąć na formatki ${mm(f.w)} × ${mm(f.h)} mm (${s.formatek.naArkusz} z arkusza${s.uklad.some((p) => p.rot) && s.uklad.some((p) => !p.rot) ? ", w dwóch orientacjach" : ""}); włókno ∥ boku ${mm(bokWlokna(f.w, f.h, g))} mm`, `${s.ciecia.arkusz} cięć / stos`]);
+  const K = s.kanapki;
+  if (K) {
+    kroki.push([`Pociąć arkusz na ${K.naArkusz} ${K.naArkusz === 1 ? "arkusz" : "arkusze"} do kaszerowania ${mm(K.w)} × ${mm(K.h)} mm (${K.n} × ${K.m}) — papier 1 i papier 2 osobno`, `${s.ciecia.arkusz} cięć / stos`]);
+    kroki.push([`Kaszerowanie: papier 1 + papier 2 → kanapki ${mm(K.w)} × ${mm(K.h)} mm`, `${K.zArkuszy} kanapek`]);
+    if (!f.netto) kroki.push([`Pociąć kanapki na formatki ${mm(f.w)} × ${mm(f.h)} mm (${K.formatekNaKanapce} z kanapki); włókno ∥ boku ${mm(bokWlokna(f.w, f.h, g))} mm`, `${s.ciecia.kanapka} cięć / stos`]);
+  }
+  if (!K && !f.netto && !bezCiecia) kroki.push([`Pociąć na formatki ${mm(f.w)} × ${mm(f.h)} mm (${s.formatek.naArkusz} z arkusza${s.uklad.some((p) => p.rot) && s.uklad.some((p) => !p.rot) ? ", w dwóch orientacjach" : ""}); włókno ∥ boku ${mm(bokWlokna(f.w, f.h, g))} mm`, `${s.ciecia.arkusz} cięć / stos`]);
   if (T.cyfra.on && s.cyfra) kroki.push([`${M.cyfra.nazwa}: krawędź wiodąca ${mm(s.cyfra.krawedz)} mm, przebieg ${mm(s.cyfra.dlugosc)} mm${s.cyfra.bypass ? " — bypass" : z.papier.gram > M.cyfra.gramMaxSzuflady ? " — bypass / OHCF" : ""}`, `${s.formatek.zArkuszy} przel.`]);
   if (T.sito.on) kroki.push([`Sitodruk na formatce (${f.uzytkow} uż.), ${T.sito.rodzaj.toLowerCase()}`, `${s.formatek.zArkuszy * (T.sito.ustawien || 1)} przel.`]);
-  if (T.kaszerowanie.on) kroki.push([`Kaszerowanie formatek ${mm(f.w)} × ${mm(f.h)} mm (papier 1 + papier 2)`, `${s.formatek.zArkuszy} kanapek`]);
+  if (T.kaszerowanie.on && !K) kroki.push([`Kaszerowanie formatek ${mm(f.w)} × ${mm(f.h)} mm (papier 1 + papier 2)`, `${s.formatek.zArkuszy} kanapek`]);
   if (T.tloczenie.on) {
     const mt = T.tloczenie.montaz || 1;
     if (T.tloczenie.naSpad || f.uzytkow <= M.tloczenie.montazMax) kroki.push([f.uzytkow <= M.tloczenie.montazMax ? `Tłoczenie na formatce (${f.uzytkow} uż.) — przed cięciem na netto` : `Impozycja w impozycji: dociąć formatkę na pola po ${mt} uż. z zapasem (przez środek wycinki), tłoczyć, potem cięcie na netto`, `${Math.ceil(s.wydrukowane / Math.min(mt, f.uzytkow))} uderz.`]);
@@ -409,7 +445,8 @@ function Karta({ z, plan, s, M }) {
   if (T.sztancowanie.on) kroki.push([`Sztancowanie formatek`, `${s.formatek.zArkuszy} uderz.`]);
   if (!f.netto) kroki.push([`Formatka → użytki: siatka ${f.nx} × ${f.ny}, ${f.margin > 0 ? `odciąć margines ${mm(f.margin)} mm, ` : ""}${f.gap > 0 ? `cięcie przez rozcinkę ${mm(f.gap)} mm (2 cięcia na przerwę)` : "użytki bez rozcinki — jedno cięcie na styku"}`, `${s.ciecia.formatka} cięć / stos`]);
   kroki.push([`Gotowe użytki ${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm`, `${s.wydrukowane} szt. (zamówione ${z.naklad})`]);
-  return html`<ol class="steps">${kroki.map(([t, n], i) => html`<li><span>${i + 1}</span><span>${t}</span><span>${n}</span></li>`)}</ol>`;
+  return html`<ol class="steps">${kroki.map(([t, n], i) => html`<li><span>${i + 1}</span><span>${t}</span><span>${n}</span></li>`)}</ol>
+    ${z.uwagiProdukcja?.trim() && html`<div class="uwagi"><b>Uwagi dla produkcji</b><span>${z.uwagiProdukcja.trim()}</span></div>`}`;
 }
 
 // ===== Matryca decyzji =====
@@ -427,7 +464,7 @@ function Macierz({ cmp, sel, setSel, all, setAll }) {
       <td>${s.formatek.naArkusz} × ${s.formatka.uzytkow}<small>${s.uzytkiNaArkusz} uż. · ${pct(s.wykorzystanie)}</small></td>
       <td>${s.arkuszy}</td>
       <td>${s.formatek.zArkuszy}</td>
-      <td>${s.ciecia.arkusz + s.ciecia.formatka}<small>${s.ciecia.stosyArkusz + s.ciecia.stosyFormatka > 2 ? `stosy ${s.ciecia.stosyArkusz} + ${s.ciecia.stosyFormatka}` : "1 stos"}</small></td>
+      <td>${s.ciecia.arkusz + (s.ciecia.kanapka || 0) + s.ciecia.formatka}<small>${s.kanapki ? `${s.kanapki.zArkuszy} kanapek` : s.ciecia.stosyArkusz + s.ciecia.stosyFormatka > 2 ? `stosy ${s.ciecia.stosyArkusz} + ${s.ciecia.stosyFormatka}` : "1 stos"}</small></td>
       <td>${zl(s.wycena.papier)}</td>
       <td><b>${zl(s.wycena.netto)}</b></td>
       <td><span class=${`delta${s.roznica > 0 ? " is--plus" : ""}`}>${s.id === best.id || !s.roznica ? "—" : signed(s.roznica, " zł", (v) => fmtZl.format(v))}</span></td>
@@ -479,11 +516,11 @@ function Podglad({ z, up, M, C, mag }) {
           ${s.wybrana && ostrz && html`<div style="margin-bottom:16px">${ostrz}</div>`}
           <div class="flow">
             <figure><${ArkuszSVG} plan=${plan} s=${s} M=${M} />
-              <figcaption><span><b>Arkusz ${plan.arkusz.w} × ${plan.arkusz.h}</b> · ${s.formatek.naArkusz} formatek</span><span>${s.uzytkiNaArkusz} uż. · wykorzystanie ${pct(s.wykorzystanie)}</span></figcaption></figure>
+              <figcaption><span><b>Arkusz ${plan.arkusz.w} × ${plan.arkusz.h}</b> · ${s.kanapki ? `${s.kanapki.naArkusz} × kanapka ${mm(s.kanapki.w)} × ${mm(s.kanapki.h)} · ` : ""}${s.formatek.naArkusz} formatek</span><span>${s.uzytkiNaArkusz} uż. · wykorzystanie ${pct(s.wykorzystanie)}</span></figcaption></figure>
             <figure><${FormatkaSVG} s=${s} grainAxis=${g} />
               <figcaption><span><b>${s.formatka.netto ? "Użytek" : "Formatka"} ${mm(s.formatka.w)} × ${mm(s.formatka.h)}</b>${s.formatka.netto ? "" : ` · ${s.formatka.nx} × ${s.formatka.ny} uż.`}</span><span>włókno ∥ boku ${mm(bokWlokna(s.formatka.w, s.formatka.h, g))} mm</span></figcaption></figure>
           </div>
-          <div class="legend" style="margin-top:12px"><span><i></i>formatka</span><span><i class="is--rot"></i>formatka obrócona</span><span><i class="is--waste"></i>odpad</span><span><i class="is--grain"></i>kierunek włókna</span></div>
+          <div class="legend" style="margin-top:12px">${s.kanapki && html`<span><i class="is--kan"></i>arkusz do kaszerowania</span>`}<span><i></i>formatka</span><span><i class="is--rot"></i>formatka obrócona</span><span><i class="is--waste"></i>odpad</span><span><i class="is--grain"></i>kierunek włókna</span></div>
         </div>
       </div>
 
@@ -506,12 +543,33 @@ function Podglad({ z, up, M, C, mag }) {
         </div>
       </div>
 
+      <${TekstWyceny} z=${z} up=${up} s=${s} />
+
       <${PapierMagazyn} z=${z} s=${s} mag=${mag} />
 
       <div class="card">
         <div class="card__head"><span class="card__title">Karta cięcia</span><span class="card__sub">dla introligatorni</span></div>
         <div class="card__body"><${Karta} z=${z} plan=${plan} s=${s} M=${M} /></div>
       </div>
+    </div>
+  </div>`;
+}
+
+// ===== Tekst wyceny: ta sama treść idzie do klienta, a po akceptacji — na produkcję =====
+const tekstZWyceny = (z, s) => tekstWyceny(z, { cena: z.tekstCena ? s.wycena : null });
+function TekstWyceny({ z, up, s }) {
+  const auto = tekstZWyceny(z, s);
+  const tekst = z.tekstReczny ?? auto;
+  return html`<div class="card">
+    <div class="card__head"><span class="card__title">Tekst wyceny</span><span class="card__sub">dla klienta, po akceptacji bez zmian na produkcję</span></div>
+    <div class="card__body">
+      <${Area} rows=${Math.min(14, tekst.split("\n").length + 1)} value=${tekst} onChange=${(v) => up((x) => { x.tekstReczny = v === auto ? null : v; })} />
+      <div class="actions">
+        <${Kopiuj} tekst=${tekst} />
+        <${Check} label="Dołącz cenę" checked=${z.tekstCena} onChange=${(v) => up((x) => { x.tekstCena = v; })} />
+        ${z.tekstReczny != null && html`<button class="link" onClick=${() => up((x) => { x.tekstReczny = null; })}>Przywróć tekst z wyceny</button>`}
+      </div>
+      <p class="note">${z.tekstReczny != null ? "Tekst poprawiony ręcznie — zmiany w wycenie już go nie aktualizują." : "Tekst tworzy się z wyceny. Możesz go poprawić — np. przy nietypowym produkcie."} Po utworzeniu zlecenia tytuł zmieni się na „Zlecenie ${z.opiekun ? "NNN/" + z.opiekun : "NNN"}${z.produkt ? "/" + z.produkt : ""}…”, a treść zostanie zamrożona.</p>
     </div>
   </div>`;
 }
@@ -528,7 +586,8 @@ function PapierMagazyn({ z, s, mag }) {
   const utworz = () => {
     if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; }
     const r = utworzZlecenie(db, {
-      nazwa: z.nazwa, klient: z.klient,
+      nazwa: z.nazwa, klient: z.klient, produkt: z.produkt, opiekun: z.opiekun,
+      tekst: z.tekstReczny ?? tekstZWyceny(z, s), uwagiKlient: z.uwagiKlient, uwagiProdukcja: z.uwagiProdukcja,
       pozycje: poz.filter((x) => x.wKartotece).map((x) => ({ papierId: x.p.id, potrzeba: s.arkuszy })),
       wycena: { netto: s.wycena.netto, brutto: s.wycena.brutto, naklad: z.naklad, uzytek: z.uzytek, formatka: { w: s.formatka.w, h: s.formatka.h, uzytkow: s.formatka.uzytkow }, arkuszy: s.arkuszy, formatek: s.formatek.zArkuszy },
     });
@@ -545,8 +604,8 @@ function PapierMagazyn({ z, s, mag }) {
           <td>${c ? html`<b class=${c.domowic > 0 ? "delta is--plus" : "delta is--minus"}>${c.domowic > 0 ? `${c.domowic} ark.` : "nic"}</b>${c.domowic > 0 && wKartotece.dostawca ? html`<small>u ${wKartotece.dostawca}</small>` : ""}` : html`<b>${s.arkuszy} ark.</b>`}</td>
         </tr>`)}</tbody></table>
       <div class="actions">
-        <button class=${`btn is--primary${pytaj ? " is--warn" : ""}`} onClick=${utworz}>${pytaj ? "Kliknij ponownie — przeniesie papier do bufora" : "Utwórz zlecenie i zarezerwuj papier"}</button>
-        <span class="note">Powstanie wpis w buforze: papier z magazynu wewnętrznego przechodzi na regał zlecenia, brakujące arkusze dostają status „do zamówienia”.</span>
+        <button class=${`btn is--primary${pytaj ? " is--warn" : ""}`} onClick=${utworz}>${pytaj ? "Kliknij ponownie — klient zaakceptował" : "Klient zaakceptował: utwórz zlecenie"}</button>
+        <span class="note">Powstanie zlecenie z numerem${z.opiekun ? "" : " (wybierz opiekuna — jego inicjały są w numerze)"} i zamrożonym tekstem wyceny. Papier z magazynu wewnętrznego przechodzi do bufora, brakujące arkusze dostają status „do zamówienia”.</span>
       </div>
     </div>
   </div>`;
@@ -583,17 +642,33 @@ function AkcjaPozycji({ db, setDb, zlecenieId, poz }) {
 // ===== Zlecenia =====
 const STATUSY = { "w realizacji": "w realizacji", "zakończone": "zakończone", "anulowane": "anulowane" };
 const dataPL = (iso) => (iso ? new Date(iso).toLocaleDateString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
-function ZleceniaPanel({ db, sel, setSel }) {
+function ZleceniaPanel({ db, sel, setSel, opiekunowie, setOpiekunowie }) {
   const [filtr, setFiltr] = useState("w realizacji");
   const lista = db.zlecenia.filter((x) => !filtr || x.status === filtr).slice().reverse();
   return html`<div class="panel__inner">
     <div><h1 class="h">Zlecenia</h1><p class="note">Zlecenie powstaje z wyceny („Utwórz zlecenie”) — papier przechodzi wtedy z magazynu wewnętrznego do bufora.</p></div>
     <${Seg} value=${filtr} options=${[["w realizacji", "W realizacji"], ["zakończone", "Zakończone"], ["", "Wszystkie"]]} onChange=${setFiltr} />
     ${lista.length ? html`<div class="list">${lista.map((x) => html`<button class=${`list__item${x.id === sel ? " is--on" : ""}`} onClick=${() => setSel(x.id)}>
-      <span><b>${x.numer}</b> ${x.nazwa || "bez nazwy"}<small>${x.klient || "—"} · ${dataPL(x.utworzone)}</small></span>
+      <span><b>${x.numer}</b> ${x.nazwa || "bez nazwy"}<small>${x.klient || "—"}${x.opiekun ? ` · ${x.opiekun}` : ""} · ${dataPL(x.utworzone)}</small></span>
       <span class=${`status is--${x.status === "w realizacji" ? "open" : x.status === "zakończone" ? "done" : "off"}`}>${x.status}</span>
     </button>`)}</div>` : html`<p class="empty">Brak zleceń${filtr ? ` „${filtr}”` : ""}.</p>`}
+    <${Opiekunowie} lista=${opiekunowie} set=${setOpiekunowie} />
   </div>`;
+}
+// Opiekunowie zleceń: inicjały w numerze zlecenia (np. 007/MP/Wizytówki)
+function Opiekunowie({ lista, set }) {
+  const [nowy, setNowy] = useState({ ini: "", imie: "" });
+  const zmien = (i, patch) => set(lista.map((o, j) => (j === i ? { ...o, ...patch } : o)));
+  return html`<section class="group is--open"><div class="group__head"><span class="group__title">Opiekunowie zleceń</span><span class="group__summary">inicjały w numerze zlecenia</span></div>
+    <div class="group__body">
+      ${lista.map((o, i) => html`<div class="opiekun"><input class="mini is--ini" value=${o.ini} onChange=${(e) => zmien(i, { ini: e.target.value.trim().toUpperCase() })} />
+        <input class="mini" value=${o.imie} onChange=${(e) => zmien(i, { imie: e.target.value })} />
+        <button class="btn is--ghost" title="Usuń" onClick=${() => set(lista.filter((_, j) => j !== i))}>Usuń</button></div>`)}
+      <div class="opiekun"><input class="mini is--ini" placeholder="JK" value=${nowy.ini} onInput=${(e) => setNowy({ ...nowy, ini: e.target.value.toUpperCase() })} />
+        <input class="mini" placeholder="imię" value=${nowy.imie} onInput=${(e) => setNowy({ ...nowy, imie: e.target.value })} />
+        <button class="btn" onClick=${() => { if (!nowy.ini.trim()) return; set([...lista, { ini: nowy.ini.trim(), imie: nowy.imie.trim() }]); setNowy({ ini: "", imie: "" }); }}>Dodaj</button></div>
+      <p class="f__hint">Numer zlecenia: kolejny numer / inicjały / produkt, np. 007/MP/Wizytówki.</p>
+    </div></section>`;
 }
 function ZleceniePodglad({ db, setDb, id }) {
   const zl_ = db.zlecenia.find((x) => x.id === id);
@@ -607,7 +682,7 @@ function ZleceniePodglad({ db, setDb, id }) {
   const ruchy = db.ruchy.filter((r) => r.zlecenieId === id).slice().reverse();
   const w = zl_.wycena;
   return html`<div class="preview">
-    <div class="preview__bar"><b>${zl_.numer}</b><span class="preview__info">${zl_.nazwa || "bez nazwy"}${zl_.klient ? ` · ${zl_.klient}` : ""}</span>
+    <div class="preview__bar"><b>${zl_.numer}</b><span class="preview__info">${zl_.nazwa || "bez nazwy"}${zl_.klient ? ` · ${zl_.klient}` : ""}${zl_.opiekun ? ` · opiekun ${zl_.opiekun}` : ""}</span>
       <span class=${`status is--${otwarte ? "open" : zl_.status === "zakończone" ? "done" : "off"}`} style="margin-left:auto">${zl_.status}</span></div>
     <div class="preview__scroll">
       ${w && html`<div class="price__sum" style="margin-top:0">
@@ -615,6 +690,13 @@ function ZleceniePodglad({ db, setDb, id }) {
         <div class="stat"><span>Nakład</span><b>${w.naklad} szt.</b></div>
         <div class="stat"><span>Arkusz drukowy</span><b>${mm(w.formatka.w)} × ${mm(w.formatka.h)}</b></div>
         <div class="stat"><span>Arkuszy kupowanych</span><b>${w.arkuszy}</b></div>
+      </div>`}
+      ${(zl_.tekst || zl_.uwagiProdukcja) && html`<div class="card">
+        <div class="card__head"><span class="card__title">Treść zlecenia</span><span class="card__sub">zatwierdzona przez klienta — bez zmian na produkcję</span></div>
+        <div class="card__body">
+          ${zl_.tekst && html`<pre class="tekst">${zl_.tekst}</pre><div class="actions"><${Kopiuj} tekst=${zl_.tekst} /></div>`}
+          ${zl_.uwagiProdukcja?.trim() && html`<div class="uwagi"><b>Uwagi dla produkcji</b><span>${zl_.uwagiProdukcja.trim()}</span></div>`}
+        </div>
       </div>`}
       <div class="card">
         <div class="card__head"><span class="card__title">Papier w buforze</span><span class="card__sub">osobny regał dla tego zlecenia</span></div>
@@ -832,7 +914,14 @@ function Cenniki({ C, setC, reset }) {
 function App() {
   const [view, setView] = useState("wycena");
   const [z, setZ] = useState(() => merge(zlecenieDomyslne(), store.get("kk.zlecenie", null)));
-  const [M, setMRaw] = useState(() => merge(clone(MASZYNY), store.get("kk.maszyny", null)));
+  const [M, setMRaw] = useState(() => {
+    const m = merge(clone(MASZYNY), store.get("kk.maszyny", null));
+    // 2.12.2026: kaszerowanie maks. B3 (wcześniej robocze 500 × 300) — podnosimy stare zapisane ustawienie
+    if (m.kaszerowanie?.maxA === 500 && m.kaszerowanie?.maxB === 300) m.kaszerowanie.maxB = MASZYNY.kaszerowanie.maxB;
+    return m;
+  });
+  const [opiekunowie, setOpiekunowieRaw] = useState(() => store.get("kk.opiekunowie", null) || clone(OPIEKUNOWIE));
+  const setOpiekunowie = (l) => { setOpiekunowieRaw(l); store.set("kk.opiekunowie", l); };
   const [C, setCRaw] = useState(() => merge(clone(CENNIK), store.get("kk.cennik", null)));
   const [newVersion, setNewVersion] = useState(false);
   // Magazyn: kartoteka papierów, ruchy i zlecenia — na razie w tej przeglądarce (wspólna baza w kolejnym etapie)
@@ -884,10 +973,10 @@ function App() {
       <p class="nav__note">Karta produkcyjna · Broszury · Wielki format · Offset · wspólna baza dla zespołu</p>
     </nav>
     <main class="panel">
-      ${view === "wycena" && html`<${Zlecenie} z=${z} up=${up} M=${M} C=${C} db=${db} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
+      ${view === "wycena" && html`<${Zlecenie} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
       ${view === "maszyny" && html`<${Maszyny} M=${M} setM=${setM} reset=${() => { setMRaw(clone(MASZYNY)); store.set("kk.maszyny", null); }} />`}
       ${view === "cenniki" && html`<${Cenniki} C=${C} setC=${setC} reset=${() => { setCRaw(clone(CENNIK)); store.set("kk.cennik", null); }} />`}
-      ${view === "zlecenia" && html`<${ZleceniaPanel} db=${db} sel=${selZl} setSel=${setSelZl} />`}
+      ${view === "zlecenia" && html`<${ZleceniaPanel} db=${db} sel=${selZl} setSel=${setSelZl} opiekunowie=${opiekunowie} setOpiekunowie=${setOpiekunowie} />`}
       ${view === "magazyn" && html`<${MagazynPanel} db=${db} setDb=${setDb} f=${magF} setF=${setMagF} seg=${magSeg} setSeg=${setMagSeg} edytuj=${magEdit} setEdytuj=${setMagEdit} reset=${() => setDb(bazaStartowa(PAPIERY_PRZYKLADOWE, STANY_STARTOWE))} />`}
     </main>
     ${view === "zlecenia" ? html`<${ZleceniePodglad} db=${db} setDb=${setDb} id=${selZl} />`

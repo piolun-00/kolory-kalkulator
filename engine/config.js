@@ -23,7 +23,9 @@ export const MASZYNY = {
     progWloknaGram: 135,
     margines: 7,              // margines formatki na każdym boku (arkusz: 14 mm łącznie — niedruk + znaczniki cięcia)
   },
-  kaszerowanie: { nazwa: "Kaszerowanie ręczne", maxA: 500, maxB: 300 },
+  // Kaszerowanie: maks. format B3 (353 × 500) — potwierdzone przez Radka 2.12.2026. Bez cyfry kaszerujemy arkusze B3
+  // pocięte z arkusza bazowego („kanapki”), a formatki tniemy dopiero z kanapki.
+  kaszerowanie: { nazwa: "Kaszerowanie ręczne", maxA: 500, maxB: 353 },
   sztancowanie: { nazwa: "Sztanca", maxA: 700, maxB: 500 },              // do B2
   sito:         { nazwa: "Sitodruk ręczny", maxA: 700, maxB: 500, montazMax: 4, margines: 7 },
   tloczenie:    { nazwa: "Hot stamping / suchy tłok", montazMax: 4, margines: 7 },
@@ -31,6 +33,13 @@ export const MASZYNY = {
   // obcięcie krawędzi arkusza bazowego na bok (arkusz: 10 mm łącznie); wysokość stosu, który gilotyna tnie naraz — do potwierdzenia
   gilotyna:     { nazwa: "Gilotyna", obciecieArkusza: 5, wysokoscStosu: 80 },
 };
+
+// Opiekunowie zleceń (osoba wyceniająca): inicjały trafiają do numeru zlecenia, np. 007/MP/Wizytówki.
+// Lista edytowalna w zakładce „Zlecenia”.
+export const OPIEKUNOWIE = [{ ini: "MP", imie: "Mateusz" }, { ini: "AKK", imie: "Asia" }];
+
+// Podpowiedzi pola „Produkt” (część numeru zlecenia) — można wpisać dowolny.
+export const PRODUKTY = ["Wizytówki", "Zaproszenia", "Notesy", "Naklejki", "Etykiety", "Ulotki", "Kartki", "Teczki", "Zawieszki", "Opakowania"];
 
 export const PAPIER_FORMATY = [
   { id: "b1", nazwa: "B1 700 × 1000", a: 700, b: 1000 },

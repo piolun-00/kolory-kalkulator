@@ -2,8 +2,9 @@
 // Uruchomienie: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gilotyna, wymiarFormatki, ileWRzedzie, cyfraPrzyjmie, planuj, wariantFormatki } from "../engine/cut.js";
-import { wycena, cenaPrzelotu } from "../engine/pricing.js";
+import { gilotyna, wymiarFormatki, ileWRzedzie, cyfraPrzyjmie, planuj, wariantFormatki, podzialyKanapki } from "../engine/cut.js";
+import { wycena, cenaPrzelotu, porownaj } from "../engine/pricing.js";
+import { tekstWyceny, numerZlecenia, tytul, zamienTytul } from "../engine/tekst.js";
 import { MASZYNY, CENNIK } from "../engine/config.js";
 
 const zl = (over = {}) => ({
@@ -53,10 +54,38 @@ test("wizytówki z włóknem wzdłuż długiego boku: każdy użytek ma włókno
   assert.equal(Math.max(...p.scenariusze.map((s) => s.formatek.naArkusz)), 90);
 });
 
-test("kaszerowanie ręczne maks. 500×300: formatka SRA3+ odpada", () => {
+test("kaszerowanie z cyfrą: kaszerujemy formatkę drukową, maks. B3 353 × 500 (SRA3+ się mieści)", () => {
   const p = planuj(zl({ technologie: { cyfra: { on: true, kolor: "4+0" }, kaszerowanie: { on: true } } }), MASZYNY);
-  assert.ok(p.scenariusze.length > 0);
-  for (const s of p.scenariusze) assert.ok(Math.min(s.formatka.w, s.formatka.h) <= 300 && Math.max(s.formatka.w, s.formatka.h) <= 500);
+  assert.ok(p.scenariusze.some((s) => s.formatka.standard));                 // SRA3+ 330 × 488 ≤ B3
+  for (const s of p.scenariusze) { assert.ok(Math.min(s.formatka.w, s.formatka.h) <= 353 && Math.max(s.formatka.w, s.formatka.h) <= 500); assert.equal(s.kanapki, null); }
+});
+
+test("B1 po obcięciu (690 × 990) dzieli się na 4 arkusze do kaszerowania ≤ B3", () => {
+  const o = podzialyKanapki(690, 990, MASZYNY.kaszerowanie);
+  assert.ok(o.length > 0);
+  assert.ok(o.every((x) => x.n * x.m === 4));
+  assert.ok(o.some((x) => x.n === 2 && x.m === 2 && x.w === 345 && x.h === 495));
+});
+
+// Notatka „KASZEROWANIE – BŁĄD” (Radek, 26.11.2026): dwa te same kaszerowane papiery, bez cyfry, letterpress,
+// tłoczenie jedynkami — kalkulator kaszerował każdą jedynkę osobno. Teraz: B1 → 4 kanapki 345 × 495 → formatki → użytki.
+test("Kaszerowanie bez cyfry: najpierw kanapki B3 z arkusza, dopiero na nich jedynki", () => {
+  const z = zl({ papier: { gram: 300, mikrony: 435, cenaDostawcy: 9.8, cenaLicze: 0 }, papier2: { cenaDostawcy: 9.8, cenaLicze: 0 },
+    uzytek: { w: 90, h: 50, wlokno: "dlugi" }, naklad: 500, montaz: 1, rozcinka: 3, margines: 7,
+    technologie: { ciecie: { on: true }, kaszerowanie: { on: true }, letterpress: { on: true, matryc: 3, ustawien: 1, klisz: 1 }, tloczenie: { on: true, a: 9, b: 5, matryc: 1, montaz: 1, strony: 1, ustawien: 1 } } });
+  const b = porownaj(z, planuj(z, MASZYNY), CENNIK).best;
+  assert.deepEqual([b.formatka.w, b.formatka.h], [104, 64]);              // jedynka: 90 + 14 × 50 + 14
+  assert.deepEqual([b.kanapki.n, b.kanapki.m, b.kanapki.w, b.kanapki.h], [2, 2, 345, 495]);
+  assert.equal(b.kanapki.formatekNaKanapce, 20);                          // włókno ∥ 90 → 5 × 4 jedynek na kanapce
+  assert.equal(b.formatek.naArkusz, 80);
+  assert.equal(b.arkuszy, 7);                                             // 500 jedynek / 80 → 7 ark.
+  assert.equal(b.kanapki.zArkuszy, 28);                                   // 7 × 4
+  // Kaszerowanie od kanapek: 45 zł + (28 − 20) × 1,80 = 59,40 zł (wcześniej 560 „kanapek” = 1 017 zł)
+  assert.equal(b.wycena.pozycje.find((l) => l.id === "kaszerowanie").kwota, 59.4);
+  // Cięcie: B1 → 4 kanapki = 2 linie + 4 obcięcia, osobno dla każdego papieru (2 stosy); kanapka → jedynki, stos podwójny
+  assert.equal(b.ciecia.arkusz, 6);
+  assert.equal(b.ciecia.stosyArkusz, 2);
+  assert.ok(b.ciecia.kanapka > 0);
 });
 
 test("Kalkulator, wartości domyślne: 1 szt., tylko cięcie + wycena = 40 zł netto, 49,20 brutto", () => {
@@ -101,7 +130,7 @@ test("Sztancowanie: progi jak w arkuszu, z zachowaną anomalią 1000 → 1001", 
   assert.equal(k(1001), 380.3);
 });
 
-test("Kaszerowanie: do 20 kanapek 45 zł, potem 1,80 zł/szt. (Kalkulator!C61)", () => {
+test("Kaszerowanie: stała cena kanapki — do 20 kanapek 45 zł, potem 1,80 zł/szt. (Kalkulator!C61)", () => {
   const k = (n) => wycena(zl({ technologie: { ciecie: { on: false }, kaszerowanie: { on: true } } }), scen({ formatek: { zArkuszy: n } }), CENNIK).pozycje.find((l) => l.id === "kaszerowanie").kwota;
   assert.equal(k(20), 45);
   assert.equal(k(30), 63);
@@ -186,4 +215,27 @@ test("Wskazana formatka liczy cięcia arkusza tak samo jak ta sama sugestia", ()
   const w = wariantFormatki(z, MASZYNY, plan, { w: 330, h: 488, wlokno: "krotkie" });
   const s = plan.scenariusze.find((x) => x.formatka.standard);
   assert.equal(w.ciecia.arkusz, s.ciecia.arkusz);
+});
+
+test("Tekst wyceny wg formatki Kolorów: tytuł, format, nakład, papier, druk, introligatorka", () => {
+  const z = zl({ nazwa: "Wizytówki kaszerowane z HS", klient: "Khorei", produkt: "Wizytówki", naklad: 300,
+    papier: { nazwa: "Keaykolour Jet Black 300 g", gram: 300 }, papier2: { nazwa: "Keaykolour China White 300 g" },
+    uwagiKlient: "Termin 7 dni roboczych",
+    technologie: { ciecie: { on: true }, kaszerowanie: { on: true }, tloczenie: { on: true, a: 9, b: 5, strony: 1 } } });
+  const t = tekstWyceny(z).split("\n");
+  assert.equal(t[0], "Wycena: Wizytówki kaszerowane z HS");
+  assert.equal(t[1], "Format: 90x50 mm");
+  assert.equal(t[2], "Nakład: 300 szt.");
+  assert.equal(t[3], "Papier: Keaykolour Jet Black 300 g + Keaykolour China White 300 g (kaszerowane)");
+  assert.equal(t[4], "Druk: tłoczenie 9x5 cm");
+  assert.equal(t[5], "Introligatorka: Kaszerowanie, cięcie");
+  assert.equal(t[6], "Uwagi: Termin 7 dni roboczych");
+});
+
+test("Numer i tytuł zlecenia: 007/MP/Wizytówki - Khorei Wizytówki Kaszerowane z HS", () => {
+  const nr = numerZlecenia(7, "mp", "Wizytówki");
+  assert.equal(nr, "007/MP/Wizytówki");
+  assert.equal(tytul({ nazwa: "Wizytówki Kaszerowane z HS", klient: "Khorei" }, nr), "Zlecenie 007/MP/Wizytówki - Khorei Wizytówki Kaszerowane z HS");
+  // tekst poprawiony ręcznie: zmienia się tylko pierwsza linia
+  assert.equal(zamienTytul("Wycena: X\nFormat: 1x1 mm", "Zlecenie 001/AKK"), "Zlecenie 001/AKK\nFormat: 1x1 mm");
 });

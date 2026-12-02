@@ -10,6 +10,8 @@
 // Wszystkie funkcje są czyste: dostają bazę i zwracają NOWĄ bazę — interfejs i przyszła wspólna baza danych
 // (dla wszystkich pracowników Kolorów) używają tej samej logiki.
 
+import { numerZlecenia, tytul, zamienTytul } from "./tekst.js";
+
 const nid = (p = "r") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const teraz = () => new Date().toISOString();
 const kopia = (db) => ({ papiery: [...db.papiery], ruchy: [...db.ruchy], zlecenia: db.zlecenia.map((z) => ({ ...z, pozycje: z.pozycje.map((p) => ({ ...p })) })), licznik: db.licznik || 0 });
@@ -70,12 +72,14 @@ export function korekta(db, papierId, delta, opis = "Korekta") {
 
 // Nowe zlecenie: dla każdego papieru przenosimy z magazynu do bufora tyle, ile jest; resztę oznaczamy „do domówienia”.
 // pozycje: [{ papierId, potrzeba }]
-export function utworzZlecenie(db, { nazwa, klient, pozycje, wycena = null }) {
+// Numer: kolejny numer / inicjały opiekuna / produkt, np. „007/MP/Wizytówki” (formatka zlecenia Kolorów).
+// Licznik jeden wspólny, numeracja ciągła — WARTOŚĆ ROBOCZA, do potwierdzenia (wspólny czy osobny na opiekuna, reset co rok?).
+// tekst — treść zatwierdzona przez klienta (z tytułem „Zlecenie …”): zamrożona, ta sama idzie na produkcję.
+export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "" }) {
   const n = kopia(db);
   n.licznik = (n.licznik || 0) + 1;
-  const rok = new Date().getFullYear();
   const id = nid("z");
-  const numer = `ZL/${rok}/${String(n.licznik).padStart(3, "0")}`;
+  const numer = numerZlecenia(n.licznik, opiekun, produkt);
   const poz = pozycje.filter((p) => p.papierId && p.potrzeba > 0).map((p) => {
     const s = sprawdz(n, p.papierId, Math.ceil(p.potrzeba));
     if (s.zMagazynu > 0) {
@@ -86,7 +90,10 @@ export function utworzZlecenie(db, { nazwa, klient, pozycje, wycena = null }) {
     return { papierId: p.papierId, potrzeba: s.potrzeba, zMagazynu: s.zMagazynu, domowic: s.domowic, przyjeto: 0,
       dostawca: kart?.dostawca || "", status: s.domowic > 0 ? "do zamówienia" : "gotowy", zamowiono: null, dostarczono: null };
   });
-  n.zlecenia.push({ id, numer, nazwa: nazwa || "", klient: klient || "", status: "w realizacji", utworzone: teraz(), pozycje: poz, wycena });
+  const tytulZl = tytul({ nazwa, klient, produkt }, numer);
+  n.zlecenia.push({ id, numer, tytul: tytulZl, nazwa: nazwa || "", klient: klient || "", produkt: produkt || "", opiekun: opiekun || "",
+    status: "w realizacji", utworzone: teraz(), pozycje: poz, wycena,
+    tekst: tekst ? zamienTytul(tekst, tytulZl) : "", uwagiKlient, uwagiProdukcja });
   return { db: n, id, numer };
 }
 

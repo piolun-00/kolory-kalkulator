@@ -233,3 +233,16 @@ input.mini:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
 .tbl tr.sub td { text-align: right; padding-top: 0; padding-bottom: 10px; }
 .tbl tr.sub .inline { justify-content: flex-end; }
 input.mini { width: 110px; }
+
+/* Uwagi i tekst wyceny */
+.f textarea { width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 7px 9px; resize: vertical; line-height: 1.45; }
+.f textarea:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
+.card .f textarea { font-variant-numeric: tabular-nums; }
+pre.tekst { margin: 0; padding: 10px 12px; background: var(--soft); border-radius: 2px; font: inherit; line-height: 1.45; white-space: pre-wrap; }
+.uwagi { display: grid; gap: 4px; margin-top: 14px; padding: 10px 12px; border-left: 2px solid var(--fg); background: var(--soft); white-space: pre-wrap; }
+.uwagi b { font-weight: 500; }
+input.mini.is--ini { width: 64px; text-transform: uppercase; }
+.legend i.is--kan { border: 2px dashed var(--fg); }
+.opiekun { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.opiekun input.mini { width: 100%; }
+.group__body:has(> .opiekun) { display: grid; gap: 8px; }

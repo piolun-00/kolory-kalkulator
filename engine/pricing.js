@@ -84,20 +84,25 @@ export function wycena(z, s, C) {
   if (T.bigowanie?.on) { const n = T.bigowanie.big || 0; add("bigowanie", "Bigowanie", W.bigowanieUst * n + n * wydr * W.bigowanieSzt, `${n} big × ${wydr} szt.`); }
   // Cięcie (zamiast stałych 30 zł z Kalkulator!C54): stawka za linię cięcia × powtórzenia; minimalka 30 zł.
   if (T.ciecie?.on !== false) {
+    // Z kaszerowaniem bez cyfry dochodzi trzeci poziom: kanapka → formatki (stos w podwójnej grubości).
     const K = C.ciecie, c = s.ciecia || { arkusz: 0, formatka: 0, stosyArkusz: 1, stosyFormatka: 1 };
     const naStos = K.tryb !== "arkusz";
-    const r1 = naStos ? c.stosyArkusz : s.arkuszy, r2_ = naStos ? c.stosyFormatka : formatek;
-    const linii = c.arkusz * r1 + c.formatka * r2_;
+    const r1 = naStos ? c.stosyArkusz : s.arkuszy * (kasz ? 2 : 1), r2_ = naStos ? c.stosyFormatka : formatek;
+    const rk = naStos ? c.stosyKanapka || 0 : s.kanapki?.zArkuszy || 0;
+    const linii = c.arkusz * r1 + (c.kanapka || 0) * rk + c.formatka * r2_;
+    const jedn = naStos ? "stos." : "szt.";
     add("ciecie", "Cięcie", Math.max(K.minimalka, linii * K.stawkaLinia),
-      `${c.arkusz} linii × ${r1} ${naStos ? "stos." : "ark."} + ${c.formatka} linii × ${r2_} ${naStos ? "stos." : "form."} = ${linii} × ${K.stawkaLinia} zł, min. ${K.minimalka} zł`);
+      `${c.arkusz} linii × ${r1} ${jedn}${c.kanapka ? ` + ${c.kanapka} linii × ${rk} ${jedn} (kanapki)` : ""} + ${c.formatka} linii × ${r2_} ${jedn} = ${linii} × ${K.stawkaLinia} zł, min. ${K.minimalka} zł`);
   }
   if (T.foliowanie?.on) { const dwu = T.foliowanie.strony === 2; add("foliowanie", `Foliowanie ${dwu ? "dwustronne" : "jednostronne"}`, W.foliowanieUst + formatekWszystkie * W.foliowanieArk * (dwu ? 2 : 1), `${formatekWszystkie} formatek`); }
-  if (kasz) { const k = formatek; add("kaszerowanie", "Kaszerowanie", k <= 20 ? W.kaszerowanieDo20 : (k - 20) * W.kaszerowanieKanapka + W.kaszerowanieDo20, `${k} kanapek`); }
+  // Kaszerowanie (Kalkulator!C61): stała cena za kanapkę, niezależnie od formatu (potwierdzone przez Radka 2.12.2026).
+  // Kanapka = arkusz kaszerowany: bez cyfry arkusz B3 z arkusza bazowego (s.kanapki), z cyfrą — formatka drukowa.
+  if (kasz) { const k = s.kanapki ? s.kanapki.zArkuszy : formatek; add("kaszerowanie", "Kaszerowanie", k <= 20 ? W.kaszerowanieDo20 : (k - 20) * W.kaszerowanieKanapka + W.kaszerowanieDo20, `${k} kanapek${s.kanapki ? ` ${s.kanapki.w} × ${s.kanapki.h} mm` : ""}`); }
   if (T.laser?.on) add("laser", "Cięcie laserem", W.laserUst + wydr * (T.laser.szt ?? W.laserSzt));
   if (T.ploter?.on) add("ploter", "Nacinanie ploterem", W.ploterArk * formatekWszystkie, `${formatekWszystkie} formatek`);
   if (T.oczkowanie?.on) add("oczkowanie", "Oczkowanie", W.oczkowanieUst + wydr * W.oczkowanieSzt);
   if (T.blona?.on) add("blona", "Podklejanie błony", formatekWszystkie * W.blonaArk);
-  // DO DECYZJI: rożkowanie i szycie drutem liczą się od nakładu NA WZÓR (C9), nie od całego nakładu — jak w arkuszu.
+  // Rożkowanie i szycie drutem liczą się od nakładu NA WZÓR (C9) — tak jak w arkuszu; potwierdzone przez Radka 2.12.2026.
   if (T.rozkowanie?.on) add("rozkowanie", "Rożkowanie", naWzorZeZwyzka * W.rozkowanieSzt);
   if (T.sztancowanie?.on) {
     // Sztancowanie Ceny + Kalkulator!C74. DO DECYZJI: powyżej 1000 uderzeń cała nadwyżka ponad 400 idzie po 0,30 zł,

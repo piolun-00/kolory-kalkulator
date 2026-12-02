@@ -60,6 +60,45 @@ export function cyfraPrzyjmie(fw, fh, grain, gram, m, pozwolBypass = false) {
 // Mieści się w stacji o maks. formacie A × B (bez względu na włókno, w dowolnej orientacji).
 export const miesciSie = (w, h, s) => !s || !s.maxA || ((w <= s.maxA + EPS && h <= s.maxB + EPS) || (h <= s.maxA + EPS && w <= s.maxB + EPS));
 
+// ===== Kaszerowanie: arkusz kaszerowany („kanapka”) =====
+// Bez druku cyfrowego nie kaszerujemy pojedynczych formatek (jedynek do letterpressu / tłoczenia). Tak pracuje drukarnia:
+// arkusz bazowy dzielimy na największe arkusze, jakie zmieszczą się na stanowisku kaszerowania (B3), kaszerujemy je
+// (papier 1 + papier 2) i dopiero kanapkę tniemy na formatki. Podział: równe części pola użytecznego arkusza,
+// najmniej części (= największa kanapka); przy kilku podziałach o tej samej liczbie części — ten, który da najwięcej formatek.
+export function podzialyKanapki(W, H, st) {
+  const opcje = [];
+  for (let n = 1; n <= 12; n++) for (let m = 1; m <= 12; m++) {
+    const w = Math.floor((W / n) * 10 + EPS) / 10, h = Math.floor((H / m) * 10 + EPS) / 10;
+    if (miesciSie(w, h, st)) opcje.push({ n, m, w, h });
+  }
+  if (!opcje.length) return [];
+  const min = Math.min(...opcje.map((o) => o.n * o.m));
+  return opcje.filter((o) => o.n * o.m === min);
+}
+
+// Formatki na arkuszu bazowym przez kanapki: gilotyna na jednej kanapce, powielona n × m razy.
+// Zwraca to samo co gilotyna() (count, placements, ciec = cięcia arkusz → kanapki) + opis kanapek.
+export function naKanapkach(W, H, pieces, st) {
+  let best = null;
+  for (const o of podzialyKanapki(W, H, st)) {
+    const g = gilotyna(o.w, o.h, pieces);
+    if (!g.count) continue;
+    if (!best || g.count * o.n * o.m > best.g.count * best.o.n * best.o.m) best = { o, g };
+  }
+  if (!best) return { count: 0, placements: [], ciec: 0 };
+  const { o, g } = best;
+  const placements = [], kan = [];
+  for (let i = 0; i < o.n; i++) for (let j = 0; j < o.m; j++) {
+    kan.push({ x: i * o.w, y: j * o.h, w: o.w, h: o.h });
+    for (const p of g.placements) placements.push({ ...p, x: p.x + i * o.w, y: p.y + j * o.h });
+  }
+  return {
+    count: g.count * o.n * o.m, placements,
+    ciec: (o.n - 1) + (o.m - 1),
+    kanapki: { n: o.n, m: o.m, w: o.w, h: o.h, naArkusz: o.n * o.m, formatekNaKanapce: g.count, ciec: g.ciec, uklad: kan },
+  };
+}
+
 // ===== Cięcie gilotynowe =====
 // Maksymalna liczba formatek (w jednej lub dwóch orientacjach) na prostokącie W × H.
 // Programowanie dynamiczne po „pozycjach normalnych” (sumy wymiarów elementów) — tylko tam ma sens ciąć.
@@ -181,7 +220,9 @@ export function planuj(z, M, gapDomyslny = 3) {
   }
 
   const wyniki = [];
-  ctx = { arkusz, uzW, uzH, stacje, maCyfre, gram, margin, gap };
+  // Kaszerowanie bez cyfry: formatki powstają z kaszerowanych arkuszy (kanapek), nie są kaszerowane pojedynczo
+  const kanapki = !!T.kaszerowanie?.on && !maCyfre;
+  ctx = { arkusz, uzW, uzH, stacje, maCyfre, gram, margin, gap, kanapki };
   for (const k of kandydaci) {
     if (!stacje.every((s) => miesciSie(k.fw, k.fh, s))) continue;
     // Dwie orientacje formatki na arkuszu: rot=false (fw wzdłuż X arkusza), rot=true (obrócona o 90°).
@@ -199,7 +240,7 @@ export function planuj(z, M, gapDomyslny = 3) {
       dozw.push({ w: rot ? k.fh : k.fw, h: rot ? k.fw : k.fh, rot });
     }
     if (!dozw.length) continue;
-    const g = gilotyna(uzW, uzH, dozw);
+    const g = kanapki ? naKanapkach(uzW, uzH, dozw, M.kaszerowanie) : gilotyna(uzW, uzH, dozw);
     if (!g.count) continue;
     wyniki.push(metryki(z, M, arkusz, { ...k, gap, margin: k.netto ? 0 : margin }, g, cyfraInfo));
   }
@@ -233,28 +274,34 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
   const wykorzystanie = (uzytkiNaArkusz * poleUz) / poleArk;
   // Cięcia: arkusz → formatki (+4 obcięcia krawędzi) i formatka → użytki (siatka + obcięcie marginesów),
   // na stosie — liczymy operacje na jeden stos, nie na arkusz.
+  // Z kanapkami: arkusz → kanapki (+4), kanapka → formatki, formatka → użytki.
   const cieciaArkusz = g.ciec + 4;
   // (pasy przekładane na jeden stos — tak pracuje introligatornia). Rozcinka > 0 = 2 cięcia na przerwę, 0 = jedno wspólne;
   // margines > 0 = 4 cięcia obcinające brzegi formatki.
   const naPrzerwe = (k.gap ?? 3) > 0 ? 2 : 1;
   const cieciaFormatka = k.netto ? 0 : naPrzerwe * (k.nx - 1) + naPrzerwe * (k.ny - 1) + ((k.margin ?? 7) > 0 ? 4 : 0);
   // Stosy: ile razy trzeba powtórzyć każde cięcie, bo cały nakład nie mieści się pod nożem naraz.
+  // Przy kaszerowaniu arkusz bazowy tniemy dla każdego papieru osobno (×2 stosy), a kanapkę / formatkę — w podwójnej grubości.
   const grub = (z.papier.mikrony || 300) / 1000;
   const kasz = z.technologie.kaszerowanie?.on ? 2 : 1;
   const wys = M.gilotyna.wysokoscStosu || 80;
-  const stosyArkusz = Math.max(1, Math.ceil((arkuszy * grub) / wys));
+  const stosyArkusz = kasz * Math.max(1, Math.ceil((arkuszy * grub) / wys));
   const stosyFormatka = Math.max(1, Math.ceil((formatek * grub * kasz) / wys));
+  const K = g.kanapki;
+  const kanapki = K ? { ...K, zArkuszy: arkuszy * K.naArkusz } : null;
+  const stosyKanapka = K ? Math.max(1, Math.ceil((kanapki.zArkuszy * grub * kasz) / wys)) : 0;
   return {
-    id: `${k.fw}x${k.fh}-${k.nx}x${k.ny}${k.urot ? "r" : ""}${k.standard ? "-std" : ""}`,
+    id: `${k.fw}x${k.fh}-${k.nx}x${k.ny}${k.urot ? "r" : ""}${k.standard ? "-std" : ""}${K ? `-k${K.n}x${K.m}` : ""}`,
     formatka: { w: k.fw, h: k.fh, nx: k.nx, ny: k.ny, uw: k.uw, uh: k.uh, uzytkow: upf, standard: k.standard, netto: !!k.netto, gap: k.gap ?? 3, margin: k.margin ?? 0 },
     cyfra: cyfraInfo,
     uklad: g.placements,
+    kanapki,
     formatek: { naArkusz, potrzeba: formatekPotrzeba, zArkuszy: formatek },
     arkuszy, arkuszyNetto, zwyzka,
     uzytkiNaArkusz,
     wydrukowane: formatek * upf,
     wykorzystanie,
-    ciecia: { arkusz: cieciaArkusz, formatka: cieciaFormatka, stosyArkusz, stosyFormatka },
+    ciecia: { arkusz: cieciaArkusz, kanapka: K ? K.ciec : 0, formatka: cieciaFormatka, stosyArkusz, stosyKanapka, stosyFormatka },
   };
 }
 
@@ -264,7 +311,7 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
 // na formatce przy wymogu włókna produktu. Reguły maszyn i stacji nie odrzucają wariantu — dają ostrzeżenia.
 // f = { w, h, wlokno: "dlugie" | "krotkie", nx, ny (0 = najwięcej), urot: "auto" | true | false }
 export function wariantFormatki(z, M, plan, f) {
-  const { arkusz, uzW, uzH, stacje, maCyfre, gram, gap } = plan.ctx;
+  const { arkusz, uzW, uzH, stacje, maCyfre, gram, gap, kanapki } = plan.ctx;
   // przy wskazanej formatce margines obowiązuje zawsze (także bez cyfry)
   const margin = Number.isFinite(z.margines) ? z.margines : plan.ctx.margin || M.cyfra.margines;
   const fw = f.w, fh = f.h, ostrz = [];
@@ -281,8 +328,10 @@ export function wariantFormatki(z, M, plan, f) {
     g = f.wlokno === "krotkie" ? flip(lng) : lng;
     // jedyna orientacja na arkuszu, która daje to włókno (kwadrat — obie)
     const rots = !osDlugiego(fw, fh) ? [false, true] : [arkusz.grain === g ? false : true];
-    placement = gilotyna(uzW, uzH, rots.map((rot) => ({ w: rot ? fh : fw, h: rot ? fw : fh, rot })));
-    if (!placement.count) return { pusty: true, ostrzezenia: [`Formatka ${fw} × ${fh} mm z włóknem ${f.wlokno === "krotkie" ? "krótkim" : "długim"} nie mieści się na arkuszu ${arkusz.w} × ${arkusz.h} (po obcięciu krawędzi). Spróbuj drugiego kierunku włókna.`] };
+    const pieces = rots.map((rot) => ({ w: rot ? fh : fw, h: rot ? fw : fh, rot }));
+    placement = kanapki ? naKanapkach(uzW, uzH, pieces, M.kaszerowanie) : gilotyna(uzW, uzH, pieces);
+    if (!placement.count && kanapki && !miesciSie(fw, fh, M.kaszerowanie)) return { pusty: true, ostrzezenia: [`Formatka ${fw} × ${fh} mm jest większa niż maks. format kaszerowania ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB} mm.`] };
+    if (!placement.count) return { pusty: true, ostrzezenia: [`Formatka ${fw} × ${fh} mm z włóknem ${f.wlokno === "krotkie" ? "krótkim" : "długim"} nie mieści się na ${kanapki ? `arkuszu do kaszerowania (maks. ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB} mm)` : `arkuszu ${arkusz.w} × ${arkusz.h} (po obcięciu krawędzi)`}. Spróbuj drugiego kierunku włókna.`] };
   }
   // Użytki na formatce: orientacja zgodna z włóknem produktu, najwięcej sztuk; ręczna siatka nadpisuje
   const avW = fw - 2 * margin, avH = fh - 2 * margin;

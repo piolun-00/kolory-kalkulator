@@ -13,8 +13,9 @@ test("Sprawdzenie dostępności: 42 w magazynie, potrzeba 50 → 42 z magazynu, 
 });
 
 test("Zlecenie przenosi papier z magazynu wewnętrznego do bufora", () => {
-  const { db, id, numer } = utworzZlecenie(start(), { nazwa: "Wizytówki", pozycje: [{ papierId: JB, potrzeba: 10 }] });
-  assert.match(numer, /^ZL\/\d{4}\/001$/);
+  const { db, id, numer } = utworzZlecenie(start(), { nazwa: "Wizytówki", produkt: "Wizytówki", opiekun: "MP", pozycje: [{ papierId: JB, potrzeba: 10 }], tekst: "Wycena: Wizytówki\nFormat: 90x50 mm" });
+  assert.equal(numer, "001/MP/Wizytówki");
+  assert.equal(db.zlecenia[0].tekst, "Zlecenie 001/MP/Wizytówki - Wizytówki\nFormat: 90x50 mm"); // treść zamrożona z nowym tytułem
   assert.equal(stanMagazynu(db, JB), 32);
   assert.equal(stanBufora(db, id, JB), 10);
 });
