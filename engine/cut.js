@@ -256,15 +256,50 @@ export function planuj(z, M, gapDomyslny = 3) {
 }
 
 
+// ===== Wzory =====
+// Lista wzorów z nakładami. „Różne nakłady” (notatka Radka „Jeden wzór – różne nakłady”): z.wzoryRozne + z.wzoryLista.
+// Inaczej nakład dzielony po równo na z.wzory wzorów (jak w arkuszu: C6 wzory, C9 nakład na wzór).
+export function listaWzorow(z) {
+  const L = (z.wzoryRozne && Array.isArray(z.wzoryLista) ? z.wzoryLista : []).filter((w) => w.naklad > 0);
+  if (L.length) return L.map((w, i) => ({ nazwa: (w.nazwa || "").trim() || `Wzór ${i + 1}`, naklad: Math.round(w.naklad) }));
+  const n = Math.max(1, z.wzory || 1), q = Math.ceil(z.naklad / n);
+  return Array.from({ length: n }, (_, i) => ({ nazwa: n > 1 ? `Wzór ${i + 1}` : "", naklad: q }));
+}
+
+// Ile formatek wydrukować, żeby każdy wzór miał swój nakład.
+// Bez mieszania (sito, tłoczenie, letterpress): każdy wzór na własnych formatkach → Σ ⌈nakład / użytków na formatce⌉.
+// Z mieszaniem (cyfra): JEDEN układ formatki powtarzany N razy (WARTOŚĆ ROBOCZA — tak najprościej w druku; różne
+// układy na kolejnych arkuszach dałyby czasem mniej przelotów). Szukamy najmniejszego N, przy którym wzór i dostaje
+// k = ⌈nakład / N⌉ miejsc, a Σ k mieści się na formatce. Gdy wzorów jest więcej niż miejsc — kilka układów: ⌈Σ / miejsc⌉.
+export function rozkladWzorow(lista, upf, mieszaj) {
+  const suma = lista.reduce((a, w) => a + w.naklad, 0);
+  if (!mieszaj) {
+    const poz = lista.map((w) => { const f = Math.ceil(w.naklad / upf); return { ...w, formatek: f, wydrukowane: f * upf, nadwyzka: f * upf - w.naklad }; });
+    return { mieszane: false, formatek: poz.reduce((a, w) => a + w.formatek, 0), pozycje: poz, suma };
+  }
+  if (lista.length > upf) {
+    const f = Math.ceil(suma / upf);
+    return { mieszane: true, ukladow: Math.ceil(lista.length / upf), formatek: f, suma,
+      pozycje: lista.map((w) => ({ ...w, miejsc: null, wydrukowane: w.naklad, nadwyzka: 0 })), wolne: f * upf - suma };
+  }
+  for (let n = Math.max(1, Math.ceil(suma / upf)); ; n++) {
+    const k = lista.map((w) => Math.ceil(w.naklad / n));
+    const zajete = k.reduce((a, b) => a + b, 0);
+    if (zajete <= upf) {
+      return { mieszane: true, ukladow: 1, formatek: n, suma, wolne: (upf - zajete) * n,
+        pozycje: lista.map((w, i) => ({ ...w, miejsc: k[i], wydrukowane: k[i] * n, nadwyzka: k[i] * n - w.naklad })) };
+    }
+  }
+}
+
 function metryki(z, M, arkusz, k, g, cyfraInfo) {
   const upf = k.nx * k.ny;
   const naArkusz = g.count;
   const uzytkiNaArkusz = upf * naArkusz;
-  const wzory = Math.max(1, z.wzory || 1);
-  const naWzor = Math.ceil(z.naklad / wzory);
-  // Formatki: na cyfrze wzory można mieszać na jednym arkuszu; w sicie / tłoczeniu każdy wzór to osobne formatki.
+  // Formatki: na cyfrze wzory można mieszać na jednej formatce; w sicie / tłoczeniu / letterpressie każdy wzór to osobne formatki.
   const mieszaj = !!z.technologie.cyfra?.on;
-  const formatekPotrzeba = mieszaj ? Math.ceil(z.naklad / upf) : Math.ceil(naWzor / upf) * wzory;
+  const rw = rozkladWzorow(listaWzorow(z), upf, mieszaj);
+  const formatekPotrzeba = rw.formatek;
   const arkuszyNetto = Math.ceil(formatekPotrzeba / naArkusz);
   const zwyzka = z.zwyzkaArkuszy || 0;
   const arkuszy = arkuszyNetto + zwyzka;
@@ -300,6 +335,7 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
     arkuszy, arkuszyNetto, zwyzka,
     uzytkiNaArkusz,
     wydrukowane: formatek * upf,
+    wzory: rw,
     wykorzystanie,
     ciecia: { arkusz: cieciaArkusz, kanapka: K ? K.ciec : 0, formatka: cieciaFormatka, stosyArkusz, stosyKanapka, stosyFormatka },
   };

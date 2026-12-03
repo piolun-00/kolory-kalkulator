@@ -2,7 +2,7 @@
 // Uruchomienie: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gilotyna, wymiarFormatki, ileWRzedzie, cyfraPrzyjmie, planuj, wariantFormatki, podzialyKanapki } from "../engine/cut.js";
+import { gilotyna, wymiarFormatki, ileWRzedzie, cyfraPrzyjmie, planuj, wariantFormatki, podzialyKanapki, listaWzorow, rozkladWzorow } from "../engine/cut.js";
 import { wycena, cenaPrzelotu, porownaj } from "../engine/pricing.js";
 import { tekstWyceny, numerZlecenia, tytul, zamienTytul } from "../engine/tekst.js";
 import { MASZYNY, CENNIK } from "../engine/config.js";
@@ -238,4 +238,57 @@ test("Numer i tytuł zlecenia: 007/MP/Wizytówki - Khorei Wizytówki Kaszerowane
   assert.equal(tytul({ nazwa: "Wizytówki Kaszerowane z HS", klient: "Khorei" }, nr), "Zlecenie 007/MP/Wizytówki - Khorei Wizytówki Kaszerowane z HS");
   // tekst poprawiony ręcznie: zmienia się tylko pierwsza linia
   assert.equal(zamienTytul("Wycena: X\nFormat: 1x1 mm", "Zlecenie 001/AKK"), "Zlecenie 001/AKK\nFormat: 1x1 mm");
+});
+
+// Notatka „Jeden wzór – różne nakłady” (Radek, 24.11.2026): naklejki w jednym formacie, 5 wzorów po 100 szt. + 1 wzór × 50.
+const NAKLEJKI = [100, 100, 100, 100, 100, 50].map((naklad, i) => ({ nazwa: `N${i + 1}`, naklad }));
+
+test("Wzory na cyfrze: jeden układ formatki powtarzany N razy — najmniej formatek, nadwyżki na wzór", () => {
+  const r = rozkladWzorow(NAKLEJKI, 24, true);              // 24 naklejki na formatce
+  assert.equal(r.formatek, 25);                             // przy 23 formatkach: 5 × 5 + 3 = 28 miejsc > 24
+  assert.deepEqual(r.pozycje.map((w) => w.miejsc), [4, 4, 4, 4, 4, 2]);
+  assert.deepEqual(r.pozycje.map((w) => w.nadwyzka), [0, 0, 0, 0, 0, 0]);
+  assert.equal(r.wolne, 2 * 25);                            // 2 wolne miejsca na każdej formatce
+});
+
+test("Wzory bez mieszania (sito / tłoczenie): każdy wzór na własnych formatkach", () => {
+  const r = rozkladWzorow(NAKLEJKI, 4, false);              // montaż 4 na formatce
+  assert.equal(r.formatek, 5 * 25 + 13);                    // 100/4 = 25, 50/4 → 13
+  assert.equal(r.pozycje[5].nadwyzka, 2);
+});
+
+test("Więcej wzorów niż miejsc na formatce: kilka układów, ⌈Σ / miejsc⌉", () => {
+  const L = Array.from({ length: 30 }, (_, i) => ({ nazwa: `Osoba ${i + 1}`, naklad: 100 }));  // wizytówki 30 osób
+  const r = rozkladWzorow(L, 24, true);
+  assert.equal(r.formatek, 125);
+  assert.equal(r.ukladow, 2);
+});
+
+test("Lista wzorów: różne nakłady z formularza albo równy podział (arkusz: C6, C9)", () => {
+  assert.deepEqual(listaWzorow({ naklad: 500, wzory: 2 }).map((w) => w.naklad), [250, 250]);
+  assert.deepEqual(listaWzorow({ naklad: 0, wzory: 1, wzoryRozne: true, wzoryLista: [{ nazwa: "A", naklad: 100 }, { nazwa: "", naklad: 50 }, { nazwa: "C", naklad: 0 }] }),
+    [{ nazwa: "A", naklad: 100 }, { nazwa: "Wzór 2", naklad: 50 }]);
+});
+
+test("Przygotowanie × wzory: każda matryca i ustawienie osobno; wspólne — gdy przełącznik wyłączony", () => {
+  const baza = { uzytek: { w: 90, h: 50, wlokno: "dlugi" }, naklad: 300, montaz: 1, rozcinka: 3, margines: 7,
+    papier: { gram: 300, mikrony: 435, cenaDostawcy: 9.8, cenaLicze: 0 } };
+  const wyc = (wzory, naWzor) => {
+    const z = zl({ ...baza, wzory, technologie: { ciecie: { on: true }, tloczenie: { on: true, a: 9, b: 5, matryc: 1, montaz: 1, strony: 1, ustawien: 1, naWzor } } });
+    return porownaj(z, planuj(z, MASZYNY), CENNIK).best.wycena.pozycje.find((l) => l.id === "tloczenie").kwota;
+  };
+  const K = CENNIK.tloczenie, pole = (9 + K.zapasMatrycyCm) * (5 + K.zapasMatrycyCm);
+  const roznica = (pole * K.matrycaCm2 * 2) * K.marzaMatryca + K.ustawienie * 2;   // 3 wzory zamiast 1: +2 matryce, +2 ustawienia
+  assert.ok(Math.abs(wyc(3, true) - wyc(1, true) - roznica) < 0.02);
+  assert.equal(wyc(3, false), wyc(1, false));
+});
+
+test("Tekst wyceny z różnymi nakładami: lista wzorów pod nakładem", () => {
+  const z = zl({ nazwa: "Naklejki", naklad: 550, wzory: 6, wzoryRozne: true, wzoryLista: NAKLEJKI, technologie: { cyfra: { on: true, kolor: "4+0" } } });
+  const t = tekstWyceny(z).split("\n");
+  assert.equal(t[2], "Nakład: 550 szt. (6 wzorów)");
+  assert.equal(t[3], "    N1: 100 szt.");
+  assert.equal(t[8], "    N6: 50 szt.");
+  assert.equal(tekstWyceny(zl({ naklad: 500, wzory: 5 })).split("\n")[2], "Nakład: 500 szt. (5 wzorów po 100 szt.)");
+  assert.equal(tekstWyceny(zl({ naklad: 300, wzory: 3 })).split("\n")[2], "Nakład: 300 szt. (3 wzory po 100 szt.)");
 });

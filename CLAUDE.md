@@ -22,6 +22,13 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   - `tekst.js` — tekst wyceny wg formatki Kolorów (Format / Nakład / Papier / Druk / Introligatorka / Uwagi, opcjonalnie cena)
     i numer zlecenia „NNN/INICJAŁY/Produkt” (np. 007/MP/Wizytówki). Tytuł „Wycena: …” → „Zlecenie 007/MP/Wizytówki - Klient nazwa”;
     po akceptacji tekst zamrożony w zleceniu (ta sama treść do klienta i na produkcję).
+  - Wzory (`listaWzorow`, `rozkladWzorow` w cut.js): równy podział (z.wzory) albo różne nakłady (`z.wzoryRozne`, `z.wzoryLista`).
+    Bez cyfry każdy wzór na własnych formatkach; na cyfrze wzory mieszane — ROBOCZO jeden układ formatki × N
+    (najmniejsze N, przy którym ⌈nakład/N⌉ miejsc każdego wzoru mieści się na formatce), nadwyżki na wzór.
+    Klisze / matryce / ustawienia sita, tłoczenia i letterpressu × liczba wzorów; przełącznik `naWzor: false` = wspólne.
+- `app/konta.js` — logowanie ETAPU TESTOWEGO: bramka w przeglądarce (konto „test”, hasło jako skrót SHA-256),
+  sesja w `kk.sesja`. To nie zabezpieczenie — w etapie 1 zastąpi je logowanie Google sprawdzane przez serwer
+  (interfejs sesja() / zaloguj() / wyloguj() zostaje).
 - `app/app.js` — 3 kolumny: nawigacja · formularz · podgląd (rzut cięcia SVG, matryca decyzji, wycena, karta cięcia).
 - Formularz w kolejności pracy drukarni: 1 Użytek (netto + „Spady” = `z.rozcinka`, odstęp netto–netto 3 mm jak w arkuszu,
   NIE spad na stronę) → 2 Arkusz, z którego drukuję (formatka + włókno + `z.margines` 7 mm) → 3 Arkusz, który kupuję i tnę
@@ -37,7 +44,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   wyświetlanie od 1 mm w mm (tektury); filtr grubości w mm. Papier z kartoteki w wycenie = dane STAŁE (format, włókno,
   gramatura, grubość, cena — tylko do odczytu, zmiana w kartotece, wycena synchronizuje się sama); edytowalne zostają
   zwyżka i „liczę po”. Papier wpisany spoza kartoteki — pola edytowalne. Kartoteka przykładowa: Keaykolour (marka Antalis, nie Europapier) — ceny przykładowe.
-- Dane: localStorage (`kk.zlecenie`, `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`). Magazyn MUSI trafić do wspólnej bazy
+- Dane: localStorage (`kk.zlecenie`, `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`, `kk.sesja`). Magazyn MUSI trafić do wspólnej bazy
   (inaczej każdy pracownik ma swój stan) — to najbliższy etap.
 - Pasek nowej wersji jak w brandmanualu (`version.json`, tylko gdy wersja na serwerze nowsza).
 
@@ -52,13 +59,14 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 ## Ustalone przez Radka (2.12.2026)
 - Kaszerowanie: maks. format B3, cena kanapki stała (niezależna od formatu), kanapkę tniemy jako stos podwójnej grubości.
 - Rożkowanie i szycie liczone od nakładu na wzór (jak w arkuszu — to nie anomalia).
-- Wiele wzorów (do zrobienia): każda klisza / matryca = osobne ustawienie; na cyfrze wzory można mieszać na arkuszu.
+- Wiele wzorów: każda klisza / matryca = osobne ustawienie; na cyfrze wzory można mieszać na arkuszu (zrobione 3.12).
 - Numer zlecenia: inicjały opiekuna (MP, AKK, kolejne osoby dopisywane).
 
 ## Otwarte (do decyzji Radka / Kolorów)
 - Stawka za linię cięcia (robocza 0,50 zł), wysokość stosu gilotyny (robocza 80 mm), próg włókna PX300 (135 g).
 - Licznik zleceń: roboczo jeden wspólny, numeracja ciągła — czy osobny na opiekuna, czy reset co rok?
+- Wzory na cyfrze: roboczo jeden układ formatki powtarzany N razy — czy drukarnia robi też różne układy na kolejnych arkuszach?
 - Błędy/anomalie arkusza zachowane do decyzji: sztanca 1000→1001, letterpress „kolejny kolor” od ustawień,
   sito na formatce cyfrowej (przelot na formatkę), etykiety w Offset.
-- Kolejne moduły: wiele wzorów z różnymi nakładami (notatka „Jeden wzór – różne nakłady”), Broszury (środek + okładka
+- Kolejne moduły: Broszury (środek + okładka
   jak w formatce notesów), Wielki format, Offset, karta produkcyjna, ręczne cięcie na rysunku.

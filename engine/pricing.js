@@ -24,11 +24,16 @@ export function wycena(z, s, C) {
   const T = z.technologie, W = C.wykonczenie;
   const kasz = !!T.kaszerowanie?.on;
   const naklad = z.naklad;
-  const wzory = Math.max(1, z.wzory || 1);
+  const wzory = s.wzory?.pozycje?.length || Math.max(1, z.wzory || 1);
   const wydr = s.wydrukowane;               // C7 = Papier!H7: arkusze × użytki na arkusz
   const naWzorZeZwyzka = wydr / wzory;      // C9 = C7 / C6
   const formatek = s.formatek.zArkuszy;     // jedna warstwa (C14)
   const formatekWszystkie = formatek * (kasz ? 2 : 1); // obie warstwy przy kaszerowaniu (C13)
+  // Przygotowanie na wzór (potwierdzone przez Radka 2.12.2026): każda klisza / matryca to osobne ustawienie, więc przy kilku
+  // wzorach klisze, matryce i ustawienia liczą się × liczba wzorów. Przełącznik „osobna dla każdego wzoru” (domyślnie tak)
+  // — wyłączony, gdy wzory różni tylko druk cyfrowy, a np. tłoczenie logo jest wspólne. Przy 1 wzorze = arkusz 1:1.
+  const xW = (t) => (t?.naWzor === false ? 1 : wzory);
+  const wz = (n) => `${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "wzory" : "wzorów"}`;
   const grubosc = ((z.papier.mikrony || 0) / 1000) * (kasz ? 2 : 1); // C23 = Papier!K9, ×2 przy kaszerowaniu
   const L = [];
   // opisy po polsku: przecinek dziesiętny
@@ -48,11 +53,11 @@ export function wycena(z, s, C) {
   // DO DECYZJI: przy zleceniu z cyfrą sito drukuje na formatce cyfrowej — tu liczymy przelot na formatkę (jak w arkuszu
   // „wydrukowane / montaż”). Czy cena przelotu sita zależy od wielkości formatki?
   if (T.sito?.on) {
-    const S = C.sito, n = T.sito.ustawien || 1;
-    const stale = S.klisze * (T.sito.klisz || 1) + S.swiecenie * (T.sito.swiecen || 1) + S.ustawienie * n;
+    const S = C.sito, n = T.sito.ustawien || 1, w = xW(T.sito);
+    const stale = (S.klisze * (T.sito.klisz || 1) + S.swiecenie * (T.sito.swiecen || 1) + S.ustawienie * n) * w;
     const cena = S.przeloty[T.sito.rodzaj] ?? 1.5;
     const przelotow = formatek * n;
-    add("sito", `Sitodruk — ${T.sito.rodzaj}`, Math.max(S.minimalka, stale + cena * przelotow), `stałe ${stale} zł + ${przelotow} przel. × ${cena} zł, min. ${S.minimalka} zł`);
+    add("sito", `Sitodruk — ${T.sito.rodzaj}`, Math.max(S.minimalka, stale + cena * przelotow), `stałe ${stale} zł${w > 1 ? ` (${wz(w)})` : ""} + ${przelotow} przel. × ${cena} zł, min. ${S.minimalka} zł`);
   }
 
   // Tłoczenie (Tłoczenie!B9, B22): matryca = (a+1)(b+1) cm² × 1,65 × matryce + transport, × 1,5;
@@ -60,11 +65,12 @@ export function wycena(z, s, C) {
   if (T.tloczenie?.on) {
     const t = T.tloczenie, K = C.tloczenie;
     const pole = (t.a + K.zapasMatrycyCm) * (t.b + K.zapasMatrycyCm);
-    const matryca = (pole * K.matrycaCm2 * (t.matryc ?? 1) + (t.transport ?? K.transport)) * K.marzaMatryca;
+    const w = xW(t);
+    const matryca = (pole * K.matrycaCm2 * (t.matryc ?? 1) * w + (t.transport ?? K.transport)) * K.marzaMatryca;
     const montaz = t.montaz || 1;
     const uderzen = wydr / montaz;
-    const suma = matryca + K.ustawienie * (t.ustawien || 1) + (t.strony || 1) * uderzen * montaz * K.uderzenie;
-    add("tloczenie", "Tłoczenie", Math.max(K.minimalka, suma), `matryca ${r2(matryca)} zł, ${Math.ceil(uderzen)} uderz. (montaż ${montaz}), min. ${K.minimalka} zł`);
+    const suma = matryca + K.ustawienie * (t.ustawien || 1) * w + (t.strony || 1) * uderzen * montaz * K.uderzenie;
+    add("tloczenie", "Tłoczenie", Math.max(K.minimalka, suma), `matryca ${r2(matryca)} zł${w > 1 ? ` (${wz(w)})` : ""}, ${Math.ceil(uderzen)} uderz. (montaż ${montaz}), min. ${K.minimalka} zł`);
   }
 
   // Letterpress (Letterpress!B14): matryca max(60, a·b·0,70) × matryce + klisze + ustawienie + farba + odbicia
@@ -72,11 +78,12 @@ export function wycena(z, s, C) {
   if (T.letterpress?.on) {
     const l = T.letterpress, K = C.letterpress;
     const a = z.uzytek.w / 10, b = z.uzytek.h / 10;
-    const matryca = Math.max(K.matrycaMin, a * b * K.matrycaCm2) * (l.matryc ?? K.matryc);
-    const klisze = (K.kliszaA5 * (l.klisz ?? 1) + K.kliszeTransport) * K.kliszeMarza;
+    const w = xW(l);
+    const matryca = Math.max(K.matrycaMin, a * b * K.matrycaCm2) * (l.matryc ?? K.matryc) * w;
+    const klisze = (K.kliszaA5 * (l.klisz ?? 1) * w + K.kliszeTransport) * K.kliszeMarza;
     const ust = l.ustawien || 1;
     const odbicia = wydr * K.uderzeniePierwszy + wydr * Math.max(0, ust - 1) * K.uderzenieKolejny;
-    add("letterpress", "Letterpress", matryca + klisze + K.ustawienie * ust + (l.farba ? 100 : K.mieszanieFarby) + odbicia, `matryca ${r2(matryca)} zł, klisze ${r2(klisze)} zł, ${wydr} odbić`);
+    add("letterpress", "Letterpress", matryca + klisze + K.ustawienie * ust * w + (l.farba ? 100 : K.mieszanieFarby) + odbicia, `matryca ${r2(matryca)} zł, klisze ${r2(klisze)} zł${w > 1 ? ` (${wz(w)})` : ""}, ${wydr} odbić`);
   }
 
   // Wykończenie (Kalkulator!C46–C86)

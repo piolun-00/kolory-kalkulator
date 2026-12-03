@@ -11,7 +11,8 @@ import { useState, useMemo, useEffect, useRef } from "preact/hooks";
 import htm from "htm";
 import { MASZYNY, CENNIK, PAPIER_FORMATY, WYCINKA, OPIEKUNOWIE, PRODUKTY } from "../engine/config.js";
 import { tekstWyceny } from "../engine/tekst.js";
-import { planuj, wariantFormatki, wloknoFormatki } from "../engine/cut.js";
+import { sesja as odczytajSesje, zaloguj, wyloguj } from "./konta.js";
+import { planuj, wariantFormatki, wloknoFormatki, listaWzorow } from "../engine/cut.js";
 import { porownaj, wyroznione, cenaArkusza } from "../engine/pricing.js";
 import { bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA } from "../engine/magazyn.js";
 import { PAPIERY_PRZYKLADOWE, STANY_STARTOWE, TYPY_PAPIERU } from "../engine/papiery.js";
@@ -41,6 +42,7 @@ export const zlecenieDomyslne = () => ({
   tekstCena: false,    // dołączyć cenę do tekstu
   uzytek: { w: 90, h: 50, wlokno: "dlugi" },
   naklad: 500, wzory: 1, zwyzkaArkuszy: 0, montaz: 0,
+  wzoryRozne: false, wzoryLista: [],   // różne nakłady na wzór (notatka „Jeden wzór – różne nakłady”)
   arkusz: { format: "b1", a: 700, b: 1000, wlokno: "dlugie" },
   papier: { nazwa: "", gram: 350, mikrony: 405, cenaDostawcy: 9.54, cenaLicze: 0 },
   papier2: { nazwa: "", cenaDostawcy: 0, cenaLicze: 0 },
@@ -181,6 +183,37 @@ function PapierPicker({ label, db, value, onText, onPick }) {
 }
 
 // ===== Formularz zlecenia =====
+// ===== Wzory z różnymi nakładami =====
+// Nakład i liczba wzorów wynikają z listy — silnik i tekst wyceny czytają je jak zawsze.
+function zsumujWzory(x) {
+  const L = (x.wzoryLista || []).filter((w) => w.naklad > 0);
+  x.naklad = Math.max(1, L.reduce((a, w) => a + Math.round(w.naklad), 0));
+  x.wzory = Math.max(1, L.length);
+}
+function WzoryLista({ z, up }) {
+  const L = z.wzoryLista || [];
+  const zmien = (i, patch) => up((x) => { x.wzoryLista = x.wzoryLista.map((w, j) => (j === i ? { ...w, ...patch } : w)); zsumujWzory(x); });
+  return html`<div class="wzory">
+    <div class="wzory__head"><span>Wzór</span><span>Nakład</span><span></span></div>
+    ${L.map((w, i) => html`<div class="wzory__row">
+      <label class="f"><input type="text" value=${w.nazwa} placeholder=${`Wzór ${i + 1}`} onInput=${(e) => zmien(i, { nazwa: e.target.value })} /></label>
+      <${Num} unit="szt." value=${w.naklad} onChange=${(v) => zmien(i, { naklad: Math.round(v) })} />
+      <button class="btn is--ghost" title="Usuń wzór" onClick=${() => up((x) => { x.wzoryLista = x.wzoryLista.filter((_, j) => j !== i); zsumujWzory(x); })}>Usuń</button>
+    </div>`)}
+    <div class="wzory__foot">
+      <button class="btn" onClick=${() => up((x) => { const ost = x.wzoryLista[x.wzoryLista.length - 1]; x.wzoryLista = [...x.wzoryLista, { nazwa: "", naklad: ost?.naklad || 100 }]; zsumujWzory(x); })}>Dodaj wzór</button>
+      <span><b>${z.naklad} szt.</b> · ${z.wzory} ${z.wzory === 1 ? "wzór" : z.wzory % 10 >= 2 && z.wzory % 10 <= 4 && (z.wzory % 100 < 10 || z.wzory % 100 >= 20) ? "wzory" : "wzorów"}</span>
+    </div>
+  </div>`;
+}
+// Przy kilku wzorach: czy dana technika ma osobne klisze / matryce i ustawienia dla każdego wzoru
+function NaWzor({ z, t, set, co }) {
+  if ((z.wzory || 1) < 2) return null;
+  const on = t.naWzor !== false;
+  return html`<${Check} label=${`Osobne ${co} dla każdego wzoru (× ${z.wzory})`} checked=${on} onChange=${(v) => set({ ...t, naWzor: v })} />
+    ${!on && html`<p class="f__hint">Wspólne dla wszystkich wzorów — np. to samo logo, a wzory różni tylko druk cyfrowy.</p>`}`;
+}
+
 function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
   const [open, setOpen] = useState(() => ({ produkt: true, drukowy: true, papier: true, druk: true, wyk: false, uwagi: true, ...store.get("kk.groups", {}) }));
   const tg = (k) => () => { const n = { ...open, [k]: !open[k] }; setOpen(n); store.set("kk.groups", n); };
@@ -211,7 +244,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
     <datalist id="kk-produkty">${PRODUKTY.map((p) => html`<option value=${p} />`)}</datalist>
 
     <${Group} id="produkt" title="1  Użytek" open=${open.produkt} toggle=${tg("produkt")}
-      summary=${`${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm · spady ${mm(z.rozcinka)} · ${z.naklad} szt.${z.wzory > 1 ? ` · ${z.wzory} wzory` : ""}`}>
+      summary=${`${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm · spady ${mm(z.rozcinka)} · ${z.naklad} szt.${z.wzory > 1 ? ` · ${z.wzory} ${z.wzory % 10 >= 2 && z.wzory % 10 <= 4 && (z.wzory % 100 < 10 || z.wzory % 100 >= 20) ? "wzory" : "wzorów"}` : ""}`}>
       <div class="grid3">
         <${Num} label="Szerokość netto" unit="mm" value=${z.uzytek.w} onChange=${(v) => up((x) => { x.uzytek.w = v; })} />
         <${Num} label="Wysokość netto" unit="mm" value=${z.uzytek.h} onChange=${(v) => up((x) => { x.uzytek.h = v; })} />
@@ -221,10 +254,17 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
       <${Seg} label="Włókno w gotowym produkcie" value=${z.uzytek.wlokno} onChange=${(v) => up((x) => { x.uzytek.wlokno = v; })}
         options=${[["dlugi", "Wzdłuż dłuższego"], ["krotki", "Wzdłuż krótszego"], ["dowolne", "Dowolnie"]]}
         hint=${z.uzytek.wlokno === "dowolne" ? "Kalkulator może obracać użytki — zwykle więcej sztuk z arkusza." : "Np. wizytówki: włókno wzdłuż dłuższego boku — sztywniejsze, nie wyginają się."} />
-      <div class="grid2">
+      <${Seg} label="Nakład na wzór" value=${z.wzoryRozne ? "rozne" : "rowny"} options=${[["rowny", "Równy"], ["rozne", "Różny dla wzorów"]]}
+        onChange=${(v) => up((x) => {
+          x.wzoryRozne = v === "rozne";
+          if (x.wzoryRozne && !(x.wzoryLista || []).length) x.wzoryLista = listaWzorow({ ...x, wzoryRozne: false }).map((w, i) => ({ nazwa: w.nazwa || `Wzór ${i + 1}`, naklad: w.naklad }));
+          if (x.wzoryRozne) zsumujWzory(x);
+        })} />
+      ${!z.wzoryRozne ? html`<div class="grid2">
         <${Num} label="Nakład" unit="szt." value=${z.naklad} min=${1} onChange=${(v) => up((x) => { x.naklad = Math.round(v); })} />
-        <${Num} label="Wzory" value=${z.wzory} min=${1} onChange=${(v) => up((x) => { x.wzory = Math.max(1, Math.round(v)); })} />
-      </div>
+        <${Num} label="Wzory" value=${z.wzory} min=${1} onChange=${(v) => up((x) => { x.wzory = Math.max(1, Math.round(v)); })}
+          hint=${z.wzory > 1 ? `po ${Math.ceil(z.naklad / z.wzory)} szt.` : ""} />
+      </div>` : html`<${WzoryLista} z=${z} up=${up} />`}
     </${Group}>
 
     <${Group} id="drukowy" title="2  Arkusz, z którego drukuję" open=${open.drukowy} toggle=${tg("drukowy")}
@@ -309,6 +349,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
           <${Num} label="Klisze" value=${T.sito.klisz} onChange=${(v) => setT("sito")({ ...T.sito, klisz: v })} />
           <${Num} label="Świecenia" value=${T.sito.swiecen} onChange=${(v) => setT("sito")({ ...T.sito, swiecen: v })} />
         </div>
+        <${NaWzor} z=${z} t=${T.sito} set=${setT("sito")} co="klisze, świecenia i ustawienia" />
       </${Tech}>
       <${Tech} label="Tłoczenie / hot stamping" t=${T.tloczenie} set=${setT("tloczenie")}>
         <div class="grid2">
@@ -320,6 +361,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
           <${Num} label="Montaż" value=${T.tloczenie.montaz} min=${1} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, montaz: Math.min(M.tloczenie.montazMax, Math.max(1, Math.round(v))) })} />
           <${Num} label="Strony" value=${T.tloczenie.strony} min=${1} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, strony: v })} />
         </div>
+        <${NaWzor} z=${z} t=${T.tloczenie} set=${setT("tloczenie")} co="matryce i ustawienia" />
         <${Check} label="Element tłoczony na spad" checked=${T.tloczenie.naSpad} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, naSpad: v })} />
         ${T.tloczenie.naSpad && html`<p class="f__hint">Tłoczymy na formatce z zapasem, dopiero potem gilotyna — patrz karta cięcia.</p>`}
       </${Tech}>
@@ -329,6 +371,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
           <${Num} label="Ustawienia" value=${T.letterpress.ustawien} min=${1} onChange=${(v) => setT("letterpress")({ ...T.letterpress, ustawien: v })} />
           <${Num} label="Klisze A5" value=${T.letterpress.klisz} onChange=${(v) => setT("letterpress")({ ...T.letterpress, klisz: v })} />
         </div>
+        <${NaWzor} z=${z} t=${T.letterpress} set=${setT("letterpress")} co="matryce, klisze i ustawienia" />
         <${Check} label="Mieszanie farby (100 zł)" checked=${T.letterpress.farba} onChange=${(v) => setT("letterpress")({ ...T.letterpress, farba: v })} />
       </${Tech}>
       ${!T.cyfra.on && (T.sito.on || T.tloczenie.on || T.letterpress.on) && html`
@@ -524,6 +567,8 @@ function Podglad({ z, up, M, C, mag }) {
         </div>
       </div>
 
+      ${s.wzory && s.wzory.pozycje.length > 1 && html`<${WzoryPodglad} s=${s} />`}
+
       <div class="card">
         <div class="card__head"><span class="card__title">Warianty cięcia</span><span class="card__sub">kliknij wiersz, aby zobaczyć rzut</span></div>
         <div class="card__body"><${Macierz} cmp=${cmp} sel=${s.id} setSel=${setSel} all=${all} setAll=${setAll} /><${Kompromis} s=${s} cmp=${cmp} przyjmij=${przyjmij} plan=${plan} /></div>
@@ -551,6 +596,26 @@ function Podglad({ z, up, M, C, mag }) {
         <div class="card__head"><span class="card__title">Karta cięcia</span><span class="card__sub">dla introligatorni</span></div>
         <div class="card__body"><${Karta} z=${z} plan=${plan} s=${s} M=${M} /></div>
       </div>
+    </div>
+  </div>`;
+}
+
+// ===== Wzory: ile miejsc dostaje każdy wzór i ile wyjdzie ponad zamówione =====
+function WzoryPodglad({ s }) {
+  const W = s.wzory, upf = s.formatka.uzytkow;
+  const nadw = W.pozycje.reduce((a, w) => a + w.nadwyzka, 0);
+  const opis = !W.mieszane
+    ? `każdy wzór na własnych formatkach (${upf} na formatce)`
+    : W.ukladow > 1 ? `wzory mieszane na formatce — ${W.ukladow} układy, ${upf} miejsc` : `jeden układ formatki × ${W.formatek} — ${upf} miejsc`;
+  return html`<div class="card">
+    <div class="card__head"><span class="card__title">Wzory</span><span class="card__sub">${opis}</span></div>
+    <div class="card__body">
+      <table class="tbl is--static"><thead><tr><th>Wzór</th><th class="r">Zamówione</th><th class="r">${W.mieszane ? "Miejsc na formatce" : "Formatek"}</th><th class="r">Wydrukowane</th><th class="r">Nadwyżka</th></tr></thead>
+      <tbody>${W.pozycje.map((w) => html`<tr><td>${w.nazwa}</td><td class="r">${w.naklad}</td><td class="r">${W.mieszane ? w.miejsc ?? "—" : w.formatek}</td><td class="r">${w.wydrukowane}</td><td class="r">${w.nadwyzka ? `+${w.nadwyzka}` : "—"}</td></tr>`)}
+      <tr class="sum"><td>Razem</td><td class="r">${W.suma}</td><td class="r">${W.mieszane ? W.pozycje.reduce((a, w) => a + (w.miejsc || 0), 0) + " / " + upf : W.formatek}</td><td class="r">${W.suma + nadw}</td><td class="r">${nadw ? `+${nadw}` : "—"}</td></tr></tbody></table>
+      <p class="note">${W.mieszane
+        ? W.ukladow > 1 ? "Wzorów jest więcej niż miejsc na formatce — kilka różnych układów, liczymy bez nadwyżek." : `Na każdej formatce ten sam układ, drukowany ${W.formatek} razy.${W.wolne ? ` Wolne miejsca: ${W.wolne / W.formatek} na formatce — można je wypełnić dowolnym wzorem.` : ""}`
+        : "Sito, tłoczenie i letterpress: każdy wzór ma osobne formatki, matryce i ustawienia."}${s.zwyzka ? ` Zwyżka ${s.zwyzka} ark. ponad to.` : ""}</p>
     </div>
   </div>`;
 }
@@ -911,7 +976,7 @@ function Cenniki({ C, setC, reset }) {
 }
 
 // ===== Aplikacja =====
-function App() {
+function App({ konto, onWyloguj }) {
   const [view, setView] = useState("wycena");
   const [z, setZ] = useState(() => merge(zlecenieDomyslne(), store.get("kk.zlecenie", null)));
   const [M, setMRaw] = useState(() => {
@@ -960,7 +1025,8 @@ function App() {
     <header class="top">
       <span class="top__brand">KHOREI <span>Kalkulator</span><small>${VERSION}</small></span>
       <span class="top__status">${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}</span>
-      <div class="top__actions"><button class=${`btn${pytaj ? " is--warn" : ""}`} onClick=${nowe}>${pytaj ? "Kliknij ponownie, aby wyczyścić" : "Nowa wycena"}</button></div>
+      <div class="top__actions"><button class=${`btn${pytaj ? " is--warn" : ""}`} onClick=${nowe}>${pytaj ? "Kliknij ponownie, aby wyczyścić" : "Nowa wycena"}</button>
+        <span class="top__user">${konto.imie}</span><button class="link" onClick=${onWyloguj}>Wyloguj</button></div>
     </header>
     <nav class="nav">
       <button class=${view === "wycena" ? "is--on" : ""} onClick=${() => setView("wycena")}>Wycena</button>
@@ -985,4 +1051,30 @@ function App() {
   </div>`;
 }
 
-render(html`<${App} />`, document.getElementById("app"));
+// ===== Logowanie (etap testowy — patrz app/konta.js) =====
+function Logowanie({ onZalogowano }) {
+  const [login, setLogin] = useState(""), [haslo, setHaslo] = useState(""), [blad, setBlad] = useState(""), [czekaj, setCzekaj] = useState(false);
+  const wyslij = async (e) => {
+    e.preventDefault(); setCzekaj(true); setBlad("");
+    const r = await zaloguj(login, haslo); setCzekaj(false);
+    if (r.sesja) onZalogowano(r.sesja); else setBlad(r.blad);
+  };
+  return html`<div class="login">
+    <form class="login__card" onSubmit=${wyslij}>
+      <span class="top__brand">KHOREI <span>Kalkulator</span></span>
+      <h1 class="login__title">Zaloguj się</h1>
+      <label class="f"><span class="f__label">Login</span><input type="text" autocomplete="username" value=${login} onInput=${(e) => setLogin(e.target.value)} autofocus /></label>
+      <label class="f"><span class="f__label">Hasło</span><input type="password" autocomplete="current-password" value=${haslo} onInput=${(e) => setHaslo(e.target.value)} /></label>
+      ${blad && html`<p class="login__err">${blad}</p>`}
+      <button class="btn is--primary" type="submit" disabled=${czekaj}>${czekaj ? "Sprawdzam…" : "Zaloguj"}</button>
+      <p class="note">Wersja testowa: dane zapisują się tylko w tej przeglądarce. Logowanie kontem Google Kolorów pojawi się razem ze wspólną bazą.</p>
+    </form>
+  </div>`;
+}
+function Bramka() {
+  const [konto, setKonto] = useState(() => odczytajSesje());
+  if (!konto) return html`<${Logowanie} onZalogowano=${setKonto} />`;
+  return html`<${App} konto=${konto} onWyloguj=${() => { wyloguj(); setKonto(null); }} />`;
+}
+
+render(html`<${Bramka} />`, document.getElementById("app"));

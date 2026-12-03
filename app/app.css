@@ -246,3 +246,22 @@ input.mini.is--ini { width: 64px; text-transform: uppercase; }
 .opiekun { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .opiekun input.mini { width: 100%; }
 .group__body:has(> .opiekun) { display: grid; gap: 8px; }
+
+/* Wzory z różnymi nakładami */
+.wzory { display: grid; gap: 6px; }
+.wzory__head, .wzory__row { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
+.wzory__head { color: var(--muted); font-size: 12px; }
+.wzory__foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.wzory__foot b { font-weight: 500; }
+.tbl tr.sum td { font-weight: 500; border-bottom: 0; }
+
+/* Logowanie */
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
+.login__card { width: min(360px, 100%); display: grid; gap: 14px; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; }
+.login__title { margin: 6px 0 0; font-size: 22px; font-weight: 500; letter-spacing: -0.01em; }
+.login__card input[type=password] { width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 7px 9px; }
+.login__card input:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
+.login__err { margin: 0; color: var(--danger); }
+.top__user { color: var(--muted); margin-left: 8px; }
+.top__actions { display: flex; align-items: center; gap: 10px; }
+.login__card .btn { justify-content: center; text-align: center; padding-block: 9px; }

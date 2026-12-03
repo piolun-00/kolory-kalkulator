@@ -57,12 +57,24 @@ const WYKONCZENIE = [
   ["wiercenie", (t) => `wiercenie (${t.otworow} otw.)`], ["ciecie", "cięcie"],
 ];
 
+// Nakład: „300 szt.”, „500 szt. (5 wzorów po 100 szt.)” albo lista wzorów z różnymi nakładami
+const wzorow = (n) => `${n} ${n === 1 ? "wzór" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "wzory" : "wzorów"}`;
+function nakladOpis(z) {
+  const L = (z.wzoryRozne && Array.isArray(z.wzoryLista) ? z.wzoryLista : []).filter((w) => w.naklad > 0);
+  if (L.length > 1) {
+    const suma = L.reduce((a, w) => a + w.naklad, 0);
+    return [`Nakład: ${suma} szt. (${wzorow(L.length)})`, ...L.map((w, i) => `    ${(w.nazwa || "").trim() || `Wzór ${i + 1}`}: ${w.naklad} szt.`)];
+  }
+  const n = Math.max(1, z.wzory || 1);
+  return [`Nakład: ${z.naklad} szt.${n > 1 ? ` (${wzorow(n)} po ${Math.ceil(z.naklad / n)} szt.)` : ""}`];
+}
+
 // Pełny tekst. opcje: { numer, cena: { netto, sztNetto } | null }
 export function tekstWyceny(z, opcje = {}) {
   const T = z.technologie || {};
   const linie = [tytul(z, opcje.numer)];
   linie.push(`Format: ${liczba(z.uzytek.w)}x${liczba(z.uzytek.h)} mm`);
-  linie.push(`Nakład: ${z.naklad} szt.${z.wzory > 1 ? ` (${z.wzory} wzory)` : ""}`);
+  linie.push(...nakladOpis(z));
   const p1 = papierOpis(z.papier), p2 = T.kaszerowanie?.on ? papierOpis(z.papier2) : "";
   linie.push(`Papier: ${p1}${T.kaszerowanie?.on ? ` + ${p2 || "papier 2"} (kaszerowane)` : ""}`);
   linie.push(`Druk: ${drukOpis(T)}`);
