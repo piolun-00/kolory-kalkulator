@@ -119,3 +119,28 @@ test("Cofnięcie dostawy: gotowy → zamówiony, bufor pomniejszony, historia zo
   db = cofnijZamowienie(db, id, JB);
   assert.equal(statusPozycji(db.zlecenia[0].pozycje[0]), "do zamówienia");
 });
+
+test("Etapy produkcji: Gotowe zapisuje kto i kiedy, cofnięcie zostaje w historii", async () => {
+  const { etapyProdukcji, postep } = await import("../engine/produkcja.js");
+  const { oznaczEtap, cofnijEtap } = await import("../engine/magazyn.js");
+  const etapy = etapyProdukcji({ technologie: { cyfra: { on: true, kolor: "4+4" }, foliowanie: { on: true } }, wysylka: false }, null);
+  assert.deepEqual(etapy.map((e) => e.id), ["papier", "ciecie-arkusza", "cyfra", "foliowanie", "ciecie-uzytkow", "pakowanie"]);
+  let { db, id } = utworzZlecenie(start(), { nazwa: "Wizytówki", pozycje: [], etapy, kto: "asia" });
+  db = oznaczEtap(db, id, "cyfra", "produkcja");
+  const z = db.zlecenia.find((x) => x.id === id);
+  assert.equal(z.etapy.find((e) => e.id === "cyfra").gotowe.kto, "produkcja");
+  assert.deepEqual(postep(z.etapy), { gotowe: 1, wszystkie: 6 });
+  db = cofnijEtap(db, id, "cyfra", "produkcja");
+  const z2 = db.zlecenia.find((x) => x.id === id);
+  assert.equal(z2.etapy.find((e) => e.id === "cyfra").gotowe, null);
+  assert.deepEqual(z2.historia.map((h) => h.opis), ["Utworzono zlecenie", "Gotowe: Druk cyfrowy 4+4", "Cofnięto: Druk cyfrowy 4+4"]);
+});
+
+test("Zużycie w trakcie: pocięto N arkuszy z bufora (nie więcej niż jest w buforze)", async () => {
+  const { zuzyjZBufora } = await import("../engine/magazyn.js");
+  let { db, id } = utworzZlecenie(start(), { nazwa: "X", pozycje: [{ papierId: JB, potrzeba: 10 }] });
+  db = zuzyjZBufora(db, id, JB, 4, "Pocięto");
+  assert.equal(stanBufora(db, id, JB), 6);
+  db = zuzyjZBufora(db, id, JB, 99);
+  assert.equal(stanBufora(db, id, JB), 0);
+});

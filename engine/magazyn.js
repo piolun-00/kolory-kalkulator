@@ -14,7 +14,8 @@ import { numerZlecenia, tytul, zamienTytul } from "./tekst.js";
 
 const nid = (p = "r") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const teraz = () => new Date().toISOString();
-const kopia = (db) => ({ papiery: [...db.papiery], ruchy: [...db.ruchy], zlecenia: db.zlecenia.map((z) => ({ ...z, pozycje: z.pozycje.map((p) => ({ ...p })) })), licznik: db.licznik || 0 });
+const kopia = (db) => ({ papiery: [...db.papiery], ruchy: [...db.ruchy], licznik: db.licznik || 0,
+  zlecenia: db.zlecenia.map((z) => ({ ...z, pozycje: z.pozycje.map((p) => ({ ...p })), etapy: (z.etapy || []).map((e) => ({ ...e })), historia: [...(z.historia || [])] })) });
 
 export const pustaBaza = () => ({ papiery: [], ruchy: [], zlecenia: [], licznik: 0 });
 
@@ -75,7 +76,7 @@ export function korekta(db, papierId, delta, opis = "Korekta") {
 // Numer: kolejny numer / inicjały opiekuna / produkt, np. „007/MP/Wizytówki” (formatka zlecenia Kolorów).
 // Licznik jeden wspólny, numeracja ciągła — WARTOŚĆ ROBOCZA, do potwierdzenia (wspólny czy osobny na opiekuna, reset co rok?).
 // tekst — treść zatwierdzona przez klienta (z tytułem „Zlecenie …”): zamrożona, ta sama idzie na produkcję.
-export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "" }) {
+export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "", etapy = [], kto = "" }) {
   const n = kopia(db);
   n.licznik = (n.licznik || 0) + 1;
   const id = nid("z");
@@ -93,7 +94,8 @@ export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", 
   const tytulZl = tytul({ nazwa, klient, produkt }, numer);
   n.zlecenia.push({ id, numer, tytul: tytulZl, nazwa: nazwa || "", klient: klient || "", produkt: produkt || "", opiekun: opiekun || "",
     status: "w realizacji", utworzone: teraz(), pozycje: poz, wycena,
-    tekst: tekst ? zamienTytul(tekst, tytulZl) : "", uwagiKlient, uwagiProdukcja });
+    tekst: tekst ? zamienTytul(tekst, tytulZl) : "", uwagiKlient, uwagiProdukcja,
+    etapy: etapy.map((e) => ({ ...e, gotowe: null })), historia: [{ data: teraz(), kto, opis: "Utworzono zlecenie" }] });
   return { db: n, id, numer };
 }
 
@@ -218,4 +220,28 @@ export function filtruj(papiery, f = {}, stanFn = null) {
     (!f.grubMax || (p.mikrony || 0) <= f.grubMax * 1000) &&
     (!f.typy?.length || f.typy.includes(p.typ)) &&
     (!f.tylkoNaStanie || !stanFn || stanFn(p.id) > 0));
+}
+
+// ===== Etapy produkcji =====
+// „Gotowe” zapisuje kto i kiedy; cofnięcie zostawia ślad w historii zlecenia (nic nie znika bez śladu).
+function etapZmien(db, zlecenieId, etapId, kto, gotowe) {
+  const n = kopia(db);
+  const z = n.zlecenia.find((x) => x.id === zlecenieId);
+  const e = z?.etapy.find((x) => x.id === etapId);
+  if (!e || z.status !== "w realizacji" || !!e.gotowe === gotowe) return n;
+  e.gotowe = gotowe ? { kto, data: teraz() } : null;
+  z.historia.push({ data: teraz(), kto, opis: `${gotowe ? "Gotowe" : "Cofnięto"}: ${e.nazwa}` });
+  return n;
+}
+export const oznaczEtap = (db, zlecenieId, etapId, kto = "") => etapZmien(db, zlecenieId, etapId, kto, true);
+export const cofnijEtap = (db, zlecenieId, etapId, kto = "") => etapZmien(db, zlecenieId, etapId, kto, false);
+
+// Zużycie w trakcie (np. pocięto N arkuszy z bufora) — reszta bufora rozlicza się przy zakończeniu
+export function zuzyjZBufora(db, zlecenieId, papierId, ilosc, opis = "Zużycie") {
+  const n = kopia(db);
+  const z = n.zlecenia.find((x) => x.id === zlecenieId);
+  const ile = Math.min(Math.max(0, Math.round(ilosc)), stanBufora(n, zlecenieId, papierId));
+  if (!z || !ile) return n;
+  ruch(n, { segment: "bufor", papierId, ilosc: -ile, typ: "zuzycie", zlecenieId, opis: `${opis} — ${z.numer}` });
+  return n;
 }

@@ -11,14 +11,29 @@
 // Hasło nie jest zapisane w kodzie wprost — tylko jego skrót SHA-256 („kolory-kalkulator:login:hasło”).
 
 // Konta imienne (nie mailowe): Kolory mają wspólną skrzynkę info@kolory.co, a w aplikacji liczy się, KTO pracuje —
-// inicjały trafiają do numeru zlecenia (opiekun), później do dziennika zmian. Rola „admin” = ustawienia, cenniki, konta.
+// inicjały trafiają do numeru zlecenia (opiekun), login do historii zleceń i ruchów magazynu.
 // Zmiana hasła: na tym etapie tylko w kodzie (nowy skrót); z serwerem (etap 1) — samodzielnie w aplikacji.
 export const KONTA = [
-  { login: "radek", hash: "5ed136ca5b3b91313bb66767fbc67abbda1553459885cfa1dc8b8d4cae5d2d6f", imie: "Radek", ini: "", rola: "admin" },
+  { login: "admin", hash: "b3e0f70075f54e33692ad72fbe5d2f2f65dc5f0b8e526664350bf0c7f97dab0f", imie: "Admin", ini: "", rola: "admin" },
+  { login: "marcin", hash: "e8f76f93e0e667a7f901d1cdcfbf5662260aa86b6ae1c8c1a2c71ed5e670a7ba", imie: "Marcin", ini: "", rola: "menadzer" },
   { login: "mateusz", hash: "e17c57278ec2e444e5f64398ea63bd198adb72aa048f211a75f9003580e19243", imie: "Mateusz", ini: "MP", rola: "obsluga" },
   { login: "asia", hash: "1706ceff0818619349ee1642e7d3489ec3e3c6a4ee54c58fe5db40f2d7554bb5", imie: "Asia", ini: "AKK", rola: "obsluga" },
-  { login: "test", hash: "67d70fce43eb21f42ccf13be6ac5a5a57ce0763e43f2692650aace8a0a0f87cd", imie: "Konto testowe", ini: "", rola: "admin" },
+  { login: "produkcja", hash: "02a20eebd15ad747aa6d8f9786d3cf1acb7c76be8eea363b30d08b4d4a03043a", imie: "Produkcja", ini: "", rola: "produkcja" },
 ];
+
+// ROLE I UPRAWNIENIA (ustalone przez Radka 10.12.2026)
+//   admin     — pełny dostęp, w tym konfiguracja (maszyny, opiekunowie, konta)
+//   menadzer  — ceny, papiery (kartoteka), magazyn, podgląd pracy i statusy
+//   obsluga   — wyceny, zlecenia, statusy, podgląd produkcji
+//   produkcja — tylko zlecenia: etapy „Gotowe”, bez cen
+// Ilość papieru (dostawa, pocięto, zostało, korekta) zmienia KAŻDA rola.
+export const ROLE = {
+  admin: { nazwa: "Admin", prawa: ["wycena", "ceny", "zlecenia", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki", "maszyny", "opiekunowie"] },
+  menadzer: { nazwa: "Menadżer", prawa: ["wycena", "ceny", "zlecenia", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki"] },
+  obsluga: { nazwa: "Obsługa klienta", prawa: ["wycena", "ceny", "zlecenia", "statusy", "papierIlosc", "magazyn"] },
+  produkcja: { nazwa: "Produkcja", prawa: ["zlecenia", "etapy", "papierIlosc"] },
+};
+export const moze = (konto, prawo) => !!konto && (ROLE[konto.rola]?.prawa || []).includes(prawo);
 
 const KLUCZ = "kk.sesja";
 

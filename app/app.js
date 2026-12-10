@@ -11,10 +11,11 @@ import { useState, useMemo, useEffect, useRef } from "preact/hooks";
 import htm from "htm";
 import { MASZYNY, CENNIK, PAPIER_FORMATY, WYCINKA, OPIEKUNOWIE, PRODUKTY } from "../engine/config.js";
 import { tekstWyceny } from "../engine/tekst.js";
-import { sesja as odczytajSesje, zaloguj, wyloguj } from "./konta.js";
+import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE } from "./konta.js";
+import { etapyProdukcji, postep } from "../engine/produkcja.js";
 import { planuj, wariantFormatki, wloknoFormatki, listaWzorow } from "../engine/cut.js";
 import { porownaj, wyroznione, cenaArkusza } from "../engine/pricing.js";
-import { bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA } from "../engine/magazyn.js";
+import { bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA, oznaczEtap, cofnijEtap, zuzyjZBufora } from "../engine/magazyn.js";
 import { PAPIERY_PRZYKLADOWE, STANY_STARTOWE, TYPY_PAPIERU } from "../engine/papiery.js";
 
 const html = htm.bind(h);
@@ -653,6 +654,7 @@ function PapierMagazyn({ z, s, mag }) {
     const r = utworzZlecenie(db, {
       nazwa: z.nazwa, klient: z.klient, produkt: z.produkt, opiekun: z.opiekun,
       tekst: z.tekstReczny ?? tekstZWyceny(z, s), uwagiKlient: z.uwagiKlient, uwagiProdukcja: z.uwagiProdukcja,
+      etapy: etapyProdukcji(z, s), kto: KONTO?.login || "",
       pozycje: poz.filter((x) => x.wKartotece).map((x) => ({ papierId: x.p.id, potrzeba: s.arkuszy })),
       wycena: { netto: s.wycena.netto, brutto: s.wycena.brutto, naklad: z.naklad, uzytek: z.uzytek, formatka: { w: s.formatka.w, h: s.formatka.h, uzytkow: s.formatka.uzytkow }, arkuszy: s.arkuszy, formatek: s.formatek.zArkuszy },
     });
@@ -676,6 +678,13 @@ function PapierMagazyn({ z, s, mag }) {
   </div>`;
 }
 
+// ===== Zalogowane konto i uprawnienia =====
+// Konto nie zmienia się bez ponownego zalogowania (Bramka montuje App od nowa), więc trzymamy je w module.
+let KONTO = null;
+const wolno = (prawo) => moze(KONTO, prawo);
+// Treść zlecenia dla osób bez dostępu do cen: bez linii „Cena: …”
+const bezCen = (t) => (wolno("ceny") ? t : String(t || "").split("\n").filter((l) => !/^\s*cena\s*:/i.test(l)).join("\n"));
+
 // ===== Pozycja bufora: status, dostawca, akcje (wspólne dla Bufora i karty zlecenia) =====
 const klasaStatusu = (st) => (st === "do zamówienia" ? "is--do" : st === "zamówiony" ? "is--zam" : "is--ok");
 function Status({ st, poz }) {
@@ -684,7 +693,7 @@ function Status({ st, poz }) {
 }
 function Dostawca({ db, setDb, zlecenieId, poz, edytuj }) {
   const dostawcy = [...new Set(db.papiery.map((p) => p.dostawca).filter(Boolean))];
-  if (!edytuj) return html`${poz.dostawca || "—"}`;
+  if (!edytuj || !wolno("statusy")) return html`${poz.dostawca || "—"}`;
   return html`<input class="mini" type="text" list="kk-dostawcy" value=${poz.dostawca || ""} placeholder="u kogo?"
       onChange=${(e) => setDb(ustawDostawce(db, zlecenieId, poz.papierId, e.target.value))} />
     <datalist id="kk-dostawcy">${dostawcy.map((d) => html`<option value=${d} />`)}</datalist>`;
@@ -693,13 +702,24 @@ function AkcjaPozycji({ db, setDb, zlecenieId, poz }) {
   const st = statusPozycji(poz);
   const brak = Math.max(0, (poz.domowic || 0) - (poz.przyjeto || 0));
   const [n, setN] = useState(brak);
+  const [cut, setCut] = useState(0);
   useEffect(() => setN(brak), [brak]);
+  // Ilość papieru zmienia każda rola: „pocięto / zużyto” zdejmuje arkusze z bufora w trakcie pracy
+  const wBuf = stanBufora(db, zlecenieId, poz.papierId);
+  const zuzycie = wolno("papierIlosc") && wBuf > 0 && html`<div class="inline is--wrap"><span class="note">Pocięto / zużyto:</span><${Num} value=${cut} onChange=${setCut} unit="ark." />
+    <button class="btn" onClick=${() => { if (cut > 0) { setDb(zuzyjZBufora(db, zlecenieId, poz.papierId, cut, "Pocięto")); setCut(0); } }}>Zapisz</button></div>`;
+  return html`<div class="akcje">${AkcjaStatusu({ db, setDb, zlecenieId, poz, st, brak, n, setN })}${zuzycie}</div>`;
+}
+function AkcjaStatusu({ db, setDb, zlecenieId, poz, st, brak, n, setN }) {
+  const statusy = wolno("statusy"), ilosc = wolno("papierIlosc");
   // Każdy krok da się cofnąć: zamówiony → do zamówienia, dostarczony → zamówiony (ostatnia dostawa)
-  const cofnijDost = poz.przyjeto > 0 && html`<button class="btn is--ghost" title="Cofnij ostatnią dostawę" onClick=${() => setDb(cofnijDostawe(db, zlecenieId, poz.papierId))}>↶ Cofnij dostawę</button>`;
+  const cofnijDost = ilosc && poz.przyjeto > 0 && html`<button class="btn is--ghost" title="Cofnij ostatnią dostawę" onClick=${() => setDb(cofnijDostawe(db, zlecenieId, poz.papierId))}>↶ Cofnij dostawę</button>`;
+  if (st === "do zamówienia" && !statusy) return html`<span class="note">Papier do zamówienia — zamawia obsługa.</span>`;
+  if (st === "zamówiony" && !ilosc) return html`<span class="note">Zamówiony — czeka na dostawę.</span>`;
   if (st === "do zamówienia") return html`<div class="inline is--wrap"><span class="note">Następny krok:</span><button class="btn" onClick=${() => setDb(oznaczZamowione(db, zlecenieId, poz.papierId))}>Zamówiono ${brak} ark.${poz.dostawca ? ` u ${poz.dostawca}` : ""}</button></div>`;
   if (st === "zamówiony") return html`<div class="inline is--wrap"><span class="note">Dostawa:</span><${Num} value=${n} onChange=${setN} unit="ark." />
     <button class="btn" onClick=${() => n > 0 && setDb(przyjmijDostawe(db, zlecenieId, poz.papierId, n))}>Dostarczono</button>
-    ${poz.przyjeto > 0 ? cofnijDost : html`<button class="btn is--ghost" title="Wróć do „do zamówienia”" onClick=${() => setDb(cofnijZamowienie(db, zlecenieId, poz.papierId))}>↶ Cofnij</button>`}</div>`;
+    ${poz.przyjeto > 0 ? cofnijDost : statusy && html`<button class="btn is--ghost" title="Wróć do „do zamówienia”" onClick=${() => setDb(cofnijZamowienie(db, zlecenieId, poz.papierId))}>↶ Cofnij</button>`}</div>`;
   if (cofnijDost) return html`<div class="inline is--wrap"><span class="note">Dostarczono komplet${poz.dostarczono ? ` · ${dataPL(poz.dostarczono)}` : ""}.</span>${cofnijDost}</div>`;
   return html`<span class="note">Całość z magazynu wewnętrznego — gotowe.</span>`;
 }
@@ -711,13 +731,14 @@ function ZleceniaPanel({ db, sel, setSel, opiekunowie, setOpiekunowie }) {
   const [filtr, setFiltr] = useState("w realizacji");
   const lista = db.zlecenia.filter((x) => !filtr || x.status === filtr).slice().reverse();
   return html`<div class="panel__inner">
-    <div><h1 class="h">Zlecenia</h1><p class="note">Zlecenie powstaje z wyceny („Utwórz zlecenie”) — papier przechodzi wtedy z magazynu wewnętrznego do bufora.</p></div>
+    <div><h1 class="h">Zlecenia</h1><p class="note">${wolno("wycena") ? "Zlecenie powstaje z wyceny („Klient zaakceptował”) — papier przechodzi wtedy z magazynu wewnętrznego do bufora." : "Wybierz zlecenie, odhaczaj gotowe etapy i zapisuj, ile papieru pocięto i ile zostało."}</p></div>
     <${Seg} value=${filtr} options=${[["w realizacji", "W realizacji"], ["zakończone", "Zakończone"], ["", "Wszystkie"]]} onChange=${setFiltr} />
     ${lista.length ? html`<div class="list">${lista.map((x) => html`<button class=${`list__item${x.id === sel ? " is--on" : ""}`} onClick=${() => setSel(x.id)}>
-      <span><b>${x.numer}</b> ${x.nazwa || "bez nazwy"}<small>${x.klient || "—"}${x.opiekun ? ` · ${x.opiekun}` : ""} · ${dataPL(x.utworzone)}</small></span>
+      <span><b>${x.numer}</b> ${x.nazwa || "bez nazwy"}<small>${x.klient || "—"}${x.opiekun ? ` · ${x.opiekun}` : ""} · ${dataPL(x.utworzone)}${(x.etapy || []).length ? ` · etapy ${postep(x.etapy).gotowe}/${postep(x.etapy).wszystkie}` : ""}</small>
+        ${(x.etapy || []).length > 0 && html`<i class="pasek"><i style=${`width:${(100 * postep(x.etapy).gotowe) / postep(x.etapy).wszystkie}%`}></i></i>`}</span>
       <span class=${`status is--${x.status === "w realizacji" ? "open" : x.status === "zakończone" ? "done" : "off"}`}>${x.status}</span>
     </button>`)}</div>` : html`<p class="empty">Brak zleceń${filtr ? ` „${filtr}”` : ""}.</p>`}
-    <${Opiekunowie} lista=${opiekunowie} set=${setOpiekunowie} />
+    ${wolno("opiekunowie") && html`<${Opiekunowie} lista=${opiekunowie} set=${setOpiekunowie} />`}
   </div>`;
 }
 // Opiekunowie zleceń: inicjały w numerze zlecenia (np. 007/MP/Wizytówki)
@@ -735,6 +756,22 @@ function Opiekunowie({ lista, set }) {
       <p class="f__hint">Numer zlecenia: kolejny numer / inicjały / produkt, np. 007/MP/Wizytówki.</p>
     </div></section>`;
 }
+// Etapy produkcji: „Gotowe” (kto i kiedy), cofnięcie — dla ról z prawem „etapy”; pozostali widzą postęp
+function Etapy({ zl_, db, setDb, otwarte }) {
+  const P = postep(zl_.etapy), moge = wolno("etapy") && otwarte;
+  const kto = KONTO?.login || "";
+  return html`<div class="card">
+    <div class="card__head"><span class="card__title">Etapy produkcji</span><span class="card__sub">${P.gotowe} z ${P.wszystkie} gotowe</span></div>
+    <div class="card__body"><ol class="etapy">${zl_.etapy.map((e, i) => html`<li class=${e.gotowe ? "is--done" : ""}>
+      <span class="etapy__nr">${e.gotowe ? "✓" : i + 1}</span>
+      <span class="etapy__nazwa">${e.nazwa}${e.gotowe && html`<small>${e.gotowe.kto || "—"} · ${dataPL(e.gotowe.data)}</small>`}</span>
+      ${moge && (e.gotowe
+        ? html`<button class="btn is--ghost" onClick=${() => setDb(cofnijEtap(db, zl_.id, e.id, kto))}>↶ Cofnij</button>`
+        : html`<button class="btn" onClick=${() => setDb(oznaczEtap(db, zl_.id, e.id, kto))}>Gotowe</button>`)}
+    </li>`)}</ol>
+    ${!wolno("etapy") && html`<p class="note">Etapy odhacza produkcja.</p>`}</div>
+  </div>`;
+}
 function ZleceniePodglad({ db, setDb, id }) {
   const zl_ = db.zlecenia.find((x) => x.id === id);
   const [zost, setZost] = useState({});
@@ -751,7 +788,7 @@ function ZleceniePodglad({ db, setDb, id }) {
       <span class=${`status is--${otwarte ? "open" : zl_.status === "zakończone" ? "done" : "off"}`} style="margin-left:auto">${zl_.status}</span></div>
     <div class="preview__scroll">
       ${w && html`<div class="price__sum" style="margin-top:0">
-        <div class="stat is--main"><span>Netto</span><b>${zl(w.netto)}</b></div>
+        ${wolno("ceny") && html`<div class="stat is--main"><span>Netto</span><b>${zl(w.netto)}</b></div>`}
         <div class="stat"><span>Nakład</span><b>${w.naklad} szt.</b></div>
         <div class="stat"><span>Arkusz drukowy</span><b>${mm(w.formatka.w)} × ${mm(w.formatka.h)}</b></div>
         <div class="stat"><span>Arkuszy kupowanych</span><b>${w.arkuszy}</b></div>
@@ -759,10 +796,11 @@ function ZleceniePodglad({ db, setDb, id }) {
       ${(zl_.tekst || zl_.uwagiProdukcja) && html`<div class="card">
         <div class="card__head"><span class="card__title">Treść zlecenia</span><span class="card__sub">zatwierdzona przez klienta — bez zmian na produkcję</span></div>
         <div class="card__body">
-          ${zl_.tekst && html`<pre class="tekst">${zl_.tekst}</pre><div class="actions"><${Kopiuj} tekst=${zl_.tekst} /></div>`}
+          ${zl_.tekst && html`<pre class="tekst">${bezCen(zl_.tekst)}</pre><div class="actions"><${Kopiuj} tekst=${bezCen(zl_.tekst)} /></div>`}
           ${zl_.uwagiProdukcja?.trim() && html`<div class="uwagi"><b>Uwagi dla produkcji</b><span>${zl_.uwagiProdukcja.trim()}</span></div>`}
         </div>
       </div>`}
+      ${(zl_.etapy || []).length > 0 && html`<${Etapy} zl_=${zl_} db=${db} setDb=${setDb} otwarte=${otwarte} />`}
       <div class="card">
         <div class="card__head"><span class="card__title">Papier w buforze</span><span class="card__sub">osobny regał dla tego zlecenia</span></div>
         <div class="card__body">
@@ -785,7 +823,7 @@ function ZleceniePodglad({ db, setDb, id }) {
             <${Num} unit="ark." value=${zost[p.papierId] ?? 0} onChange=${(v) => setZost({ ...zost, [p.papierId]: v })} /></div>`)}</div>
           <div class="actions">
             <button class=${`btn is--primary${pytaj === "koniec" ? " is--warn" : ""}`} onClick=${dwaKlik("koniec", () => setDb(zakonczZlecenie(db, id, zost)))}>${pytaj === "koniec" ? "Kliknij ponownie, aby zamknąć" : "Zakończ zlecenie"}</button>
-            <button class=${`btn${pytaj === "anuluj" ? " is--warn" : ""}`} onClick=${dwaKlik("anuluj", () => setDb(anulujZlecenie(db, id)))}>${pytaj === "anuluj" ? "Kliknij ponownie — bufor wróci do magazynu" : "Anuluj zlecenie"}</button>
+            ${wolno("statusy") && html`<button class=${`btn${pytaj === "anuluj" ? " is--warn" : ""}`} onClick=${dwaKlik("anuluj", () => setDb(anulujZlecenie(db, id)))}>${pytaj === "anuluj" ? "Kliknij ponownie — bufor wróci do magazynu" : "Anuluj zlecenie"}</button>`}
           </div>
           <p class="note">Np. zostało +6 ark. → 6 ark. wraca do magazynu wewnętrznego, reszta bufora liczy się jako zużyta.</p>
         </div>
@@ -793,9 +831,12 @@ function ZleceniePodglad({ db, setDb, id }) {
       ${!otwarte && zl_.status === "zakończone" && html`<div class="card"><div class="card__head"><span class="card__title">Rozliczenie papieru</span></div><div class="card__body">
         <table class="tbl is--static"><thead><tr><th>Papier</th><th>Zużyto</th><th>Wróciło do magazynu</th></tr></thead>
         <tbody>${zl_.pozycje.map((p) => html`<tr><td>${P(p.papierId).nazwa}</td><td>${p.zuzyto ?? "—"}</td><td>${p.zwrot ? `+${p.zwrot}` : "0"}</td></tr>`)}</tbody></table></div></div>`}
-      <div class="card"><div class="card__head"><span class="card__title">Historia ruchów</span></div><div class="card__body">
-        <table class="tbl is--static"><thead><tr><th>Kiedy</th><th>Ruch</th><th>Segment</th><th>Papier</th><th>Ilość</th></tr></thead>
-        <tbody>${ruchy.map((r) => html`<tr><td>${dataPL(r.data)}</td><td>${r.opis}</td><td>${r.segment === "bufor" ? "bufor" : "magazyn"}</td><td>${P(r.papierId).nazwa}</td><td class=${r.ilosc > 0 ? "delta is--minus" : "delta is--plus"}>${r.ilosc > 0 ? "+" : "−"}${Math.abs(r.ilosc)}</td></tr>`)}</tbody></table></div></div>
+      ${(zl_.historia || []).length > 0 && html`<div class="card"><div class="card__head"><span class="card__title">Historia zlecenia</span></div><div class="card__body">
+        <table class="tbl is--static"><thead><tr><th>Kiedy</th><th>Kto</th><th>Co</th></tr></thead>
+        <tbody>${zl_.historia.slice().reverse().map((h_) => html`<tr><td>${dataPL(h_.data)}</td><td>${h_.kto || "—"}</td><td>${h_.opis}</td></tr>`)}</tbody></table></div></div>`}
+      <div class="card"><div class="card__head"><span class="card__title">Historia ruchów papieru</span></div><div class="card__body">
+        <table class="tbl is--static"><thead><tr><th>Kiedy</th><th>Kto</th><th>Ruch</th><th>Segment</th><th>Papier</th><th>Ilość</th></tr></thead>
+        <tbody>${ruchy.map((r) => html`<tr><td>${dataPL(r.data)}</td><td>${r.kto || "—"}</td><td>${r.opis}</td><td>${r.segment === "bufor" ? "bufor" : "magazyn"}</td><td>${P(r.papierId).nazwa}</td><td class=${r.ilosc > 0 ? "delta is--minus" : "delta is--plus"}>${r.ilosc > 0 ? "+" : "−"}${Math.abs(r.ilosc)}</td></tr>`)}</tbody></table></div></div>
     </div>
   </div>`;
 }
@@ -853,7 +894,7 @@ function MagazynPanel({ db, setDb, f, setF, seg, setSeg, reset, edytuj, setEdytu
         <div class="f"><span class="f__label">Typ</span><div class="chips">${TYPY_PAPIERU.map((t) => html`<button aria-pressed=${typy.includes(t)} onClick=${() => setF({ ...f, typy: typy.includes(t) ? typy.filter((x) => x !== t) : [...typy, t] })}>${t}</button>`)}</div></div>
         ${seg === "magazyn" && html`<${Check} label="Ukryj papiery bez stanu" checked=${!!f.ukryjZera} onChange=${(v) => setF({ ...f, ukryjZera: v })} />`}
       </div></section>
-    <${Group} id="nowy" title=${edytuj ? "Edytuj papier w kartotece" : "Dodaj papier do kartoteki"} open=${open} toggle=${() => (edytuj ? anulujEdycje() : setOpen(!open))} summary=${edytuj ? "zmiana przelicza otwartą wycenę" : ""}>
+    ${wolno("kartoteka") && html`<${Group} id="nowy" title=${edytuj ? "Edytuj papier w kartotece" : "Dodaj papier do kartoteki"} open=${open} toggle=${() => (edytuj ? anulujEdycje() : setOpen(!open))} summary=${edytuj ? "zmiana przelicza otwartą wycenę" : ""}>
       <${Txt} label="Nazwa" value=${nowy.nazwa} placeholder="np. Keaykolour Jet Black 300 g" onChange=${setN("nazwa")} />
       <div class="grid3">
         <${Txt} label="Producent" value=${nowy.producent} onChange=${setN("producent")} />
@@ -877,8 +918,8 @@ function MagazynPanel({ db, setDb, f, setF, seg, setSeg, reset, edytuj, setEdytu
           <span class="note">Stan magazynu zmieniasz w tabeli (+N / −N), nie tutaj.</span></div>`
         : html`<${Num} label="Na stanie od razu" unit="ark." value=${nowy.ilosc} onChange=${setN("ilosc")} hint="Trafi do magazynu wewnętrznego." />
       <button class="btn is--primary" onClick=${dodaj} disabled=${!nowy.nazwa.trim()}>Dodaj do kartoteki</button>`}
-    </${Group}>
-    <p class="note">Dane zapisują się na razie w tej przeglądarce. <button class="link" onClick=${() => { if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; } reset(); setPytaj(false); }}>${pytaj ? "Kliknij ponownie — wszystkie stany i zlecenia wrócą do przykładu" : "Przywróć dane przykładowe"}</button></p>
+    </${Group}>`}
+    <p class="note">Dane zapisują się na razie w tej przeglądarce. ${wolno("maszyny") && html`<button class="link" onClick=${() => { if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; } reset(); setPytaj(false); }}>${pytaj ? "Kliknij ponownie — wszystkie stany i zlecenia wrócą do przykładu" : "Przywróć dane przykładowe"}</button>`}</p>
   </div>`;
 }
 function MagazynPodglad({ db, setDb, f, seg, otworzZlecenie, edytuj, setEdytuj }) {
@@ -914,7 +955,7 @@ function MagazynPodglad({ db, setDb, f, seg, otworzZlecenie, edytuj, setEdytuj }
     <div class="preview__scroll"><div class="card"><div class="card__body">
       ${lista.length ? html`<table class="tbl is--static"><thead><tr><th>Papier</th><th>Format</th><th>Gramatura</th><th>Typ</th><th>Dostawca</th><th>Cena / ark.</th><th>Stan</th><th>Przyjęcie / korekta</th></tr></thead>
         <tbody>${lista.map((p) => { const stn = stanMagazynu(db, p.id); return html`<tr class=${`${stn > 0 ? "" : "is--zero"}${edytuj === p.id ? " is--on" : ""}`}>
-          <td><button class="link is--name" title="Edytuj dane papieru" onClick=${() => setEdytuj(p.id)}>${p.nazwa}</button><small>${p.kolor || "—"} · ${p.producent || ""}</small></td>
+          <td>${wolno("kartoteka") ? html`<button class="link is--name" title="Edytuj dane papieru" onClick=${() => setEdytuj(p.id)}>${p.nazwa}</button>` : p.nazwa}<small>${p.kolor || "—"} · ${p.producent || ""}</small></td>
           <td>${kluczFormatu(p).replace("x", " × ")}<small>${p.wlokno === "dlugie" ? "długie włókno" : "krótkie włókno"}</small></td>
           <td>${p.gram} g<small>${grub(p.mikrony)}</small></td><td>${p.typ}</td><td>${p.dostawca || "—"}</td><td>${zl(p.cenaDostawcy)}</td>
           <td><b>${stn}</b></td>
@@ -977,7 +1018,10 @@ function Cenniki({ C, setC, reset }) {
 
 // ===== Aplikacja =====
 function App({ konto, onWyloguj }) {
-  const [view, setView] = useState("wycena");
+  KONTO = konto;
+  const [view, setViewRaw] = useState(() => (moze(konto, "wycena") ? "wycena" : "zlecenia"));
+  const WIDOKI = { wycena: "wycena", zlecenia: "zlecenia", magazyn: "magazyn", maszyny: "maszyny", cenniki: "cenniki" };
+  const setView = (v) => setViewRaw(moze(konto, WIDOKI[v] || v) ? v : "zlecenia");
   const [z, setZ] = useState(() => {
     const w = merge(zlecenieDomyslne(), store.get("kk.zlecenie", null));
     if (!w.opiekun && konto.ini) w.opiekun = konto.ini;   // zalogowana osoba = opiekun nowej wyceny
@@ -995,7 +1039,15 @@ function App({ konto, onWyloguj }) {
   const [newVersion, setNewVersion] = useState(false);
   // Magazyn: kartoteka papierów, ruchy i zlecenia — na razie w tej przeglądarce (wspólna baza w kolejnym etapie)
   const [db, setDbRaw] = useState(() => store.get("kk.magazyn", null) || bazaStartowa(PAPIERY_PRZYKLADOWE, STANY_STARTOWE));
-  const setDb = (n) => { setDbRaw(n); store.set("kk.magazyn", n); };
+  // Każdy nowy ruch papieru dostaje login osoby, która go zrobiła (historia: kto pociął, kto przyjął dostawę)
+  const setDb = (n) => {
+    setDbRaw((stara) => {
+      const znane = new Set((stara?.ruchy || []).map((r) => r.id));
+      const nowa = { ...n, ruchy: n.ruchy.map((r) => (znane.has(r.id) || r.kto ? r : { ...r, kto: konto.login })) };
+      store.set("kk.magazyn", nowa);
+      return nowa;
+    });
+  };
   const [selZl, setSelZl] = useState(null);
   const [magF, setMagF] = useState({});
   const [magSeg, setMagSegRaw] = useState("magazyn");
@@ -1028,17 +1080,17 @@ function App({ konto, onWyloguj }) {
     ${newVersion && html`<div class="banner">Jest nowa wersja kalkulatora. Odśwież stronę skrótem <b>Cmd+Shift+R</b> — bieżąca wycena zostanie.</div>`}
     <header class="top">
       <span class="top__brand">KHOREI <span>Kalkulator</span><small>${VERSION}</small></span>
-      <span class="top__status">${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}</span>
-      <div class="top__actions"><button class=${`btn${pytaj ? " is--warn" : ""}`} onClick=${nowe}>${pytaj ? "Kliknij ponownie, aby wyczyścić" : "Nowa wycena"}</button>
-        <span class="top__user">${konto.imie}${konto.ini ? ` · ${konto.ini}` : ""}</span><button class="link" onClick=${onWyloguj}>Wyloguj</button></div>
+      <span class="top__status">${view === "wycena" ? `${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}` : ""}</span>
+      <div class="top__actions">${moze(konto, "wycena") && html`<button class=${`btn${pytaj ? " is--warn" : ""}`} onClick=${nowe}>${pytaj ? "Kliknij ponownie, aby wyczyścić" : "Nowa wycena"}</button>`}
+        <span class="top__user">${konto.imie}${konto.ini ? ` · ${konto.ini}` : ""} ${ROLE[konto.rola]?.nazwa !== konto.imie ? html`<small>${ROLE[konto.rola]?.nazwa || ""}</small>` : ""}</span><button class="link" onClick=${onWyloguj}>Wyloguj</button></div>
     </header>
     <nav class="nav">
-      <button class=${view === "wycena" ? "is--on" : ""} onClick=${() => setView("wycena")}>Wycena</button>
+      ${moze(konto, "wycena") && html`<button class=${view === "wycena" ? "is--on" : ""} onClick=${() => setView("wycena")}>Wycena</button>`}
       <button class=${view === "zlecenia" ? "is--on" : ""} onClick=${() => setView("zlecenia")}>Zlecenia <small>${aktywne || ""}</small></button>
-      <button class=${view === "magazyn" ? "is--on" : ""} onClick=${() => setView("magazyn")}>Magazyn papieru</button>
-      <span class="nav__label">Ustawienia</span>
-      <button class=${view === "maszyny" ? "is--on" : ""} onClick=${() => setView("maszyny")}>Maszyny <small>${Object.keys(M).length}</small></button>
-      <button class=${view === "cenniki" ? "is--on" : ""} onClick=${() => setView("cenniki")}>Cenniki</button>
+      ${moze(konto, "magazyn") && html`<button class=${view === "magazyn" ? "is--on" : ""} onClick=${() => setView("magazyn")}>Magazyn papieru</button>`}
+      ${(moze(konto, "maszyny") || moze(konto, "cenniki")) && html`<span class="nav__label">Ustawienia</span>`}
+      ${moze(konto, "maszyny") && html`<button class=${view === "maszyny" ? "is--on" : ""} onClick=${() => setView("maszyny")}>Maszyny <small>${Object.keys(M).length}</small></button>`}
+      ${moze(konto, "cenniki") && html`<button class=${view === "cenniki" ? "is--on" : ""} onClick=${() => setView("cenniki")}>Cenniki</button>`}
       <span class="nav__label">Wkrótce</span>
       <p class="nav__note">Karta produkcyjna · Broszury · Wielki format · Offset · wspólna baza dla zespołu</p>
     </nav>
