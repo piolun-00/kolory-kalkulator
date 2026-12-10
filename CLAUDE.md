@@ -28,7 +28,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
     Klisze / matryce / ustawienia sita, tłoczenia i letterpressu × liczba wzorów; przełącznik `naWzor: false` = wspólne.
 - `app/konta.js` — logowanie ETAPU TESTOWEGO: bramka w przeglądarce, konta IMIENNE (nie mailowe — Kolory mają wspólne
   info@kolory.co): admin (Radek, rola admin), marcin (menadżer), mateusz (MP) i asia (AKK) (obsługa klienta), produkcja
-  (jedno konto). Hasło jako skrót SHA-256, sesja w `kk.sesja`. Inicjały konta = opiekun nowej wyceny.
+  (jedno konto). Hasła testowe proste (hasło = login, decyzja Radka 10.12) — zmienić przed etapem 1. Skrót SHA-256, sesja w `kk.sesja`. Inicjały konta = opiekun nowej wyceny.
   ROLE i `moze(konto, prawo)` (ustalone 10.12.2026): admin — wszystko z konfiguracją (maszyny, opiekunowie);
   menadżer — ceny, cenniki, kartoteka, magazyn, statusy, etapy; obsługa — wyceny, zlecenia, statusy, magazyn (podgląd etapów);
   produkcja — tylko zlecenia: etapy „Gotowe”, bez cen. Ilość papieru (dostawa, pocięto, zostało, korekta) — każda rola.

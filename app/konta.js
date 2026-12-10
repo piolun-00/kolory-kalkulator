@@ -13,12 +13,13 @@
 // Konta imienne (nie mailowe): Kolory mają wspólną skrzynkę info@kolory.co, a w aplikacji liczy się, KTO pracuje —
 // inicjały trafiają do numeru zlecenia (opiekun), login do historii zleceń i ruchów magazynu.
 // Zmiana hasła: na tym etapie tylko w kodzie (nowy skrót); z serwerem (etap 1) — samodzielnie w aplikacji.
+// ETAP TESTOWY (decyzja Radka 10.12.2026): hasła proste — hasło = login. Przed wspólną bazą zmienić na prawdziwe.
 export const KONTA = [
-  { login: "admin", hash: "b3e0f70075f54e33692ad72fbe5d2f2f65dc5f0b8e526664350bf0c7f97dab0f", imie: "Admin", ini: "", rola: "admin" },
-  { login: "marcin", hash: "e8f76f93e0e667a7f901d1cdcfbf5662260aa86b6ae1c8c1a2c71ed5e670a7ba", imie: "Marcin", ini: "", rola: "menadzer" },
-  { login: "mateusz", hash: "e17c57278ec2e444e5f64398ea63bd198adb72aa048f211a75f9003580e19243", imie: "Mateusz", ini: "MP", rola: "obsluga" },
-  { login: "asia", hash: "1706ceff0818619349ee1642e7d3489ec3e3c6a4ee54c58fe5db40f2d7554bb5", imie: "Asia", ini: "AKK", rola: "obsluga" },
-  { login: "produkcja", hash: "02a20eebd15ad747aa6d8f9786d3cf1acb7c76be8eea363b30d08b4d4a03043a", imie: "Produkcja", ini: "", rola: "produkcja" },
+  { login: "admin", hash: "8c7b9729836ed4df3c4247af68190b473ac07b6ac669fdd1de0ad884a039ecf5", imie: "Admin", ini: "", rola: "admin" },
+  { login: "marcin", hash: "f8c20b60d1629dff4634b3e989c0aa046b3078abbc363f094f38b7e2cccb0b8c", imie: "Marcin", ini: "", rola: "menadzer" },
+  { login: "mateusz", hash: "3634da560fdff103a7a6cc648c3b5c9803ba6ede0348a9f444598bf5a430dec1", imie: "Mateusz", ini: "MP", rola: "obsluga" },
+  { login: "asia", hash: "ac48f5021ca27bbea43a343b693da430aa712fb40e4fcf28bd4f480309405253", imie: "Asia", ini: "AKK", rola: "obsluga" },
+  { login: "produkcja", hash: "7ef2afd6f3452c1385d063c953742ce294de0998cd1bf4e048aa14a9a64bcc05", imie: "Produkcja", ini: "", rola: "produkcja" },
 ];
 
 // ROLE I UPRAWNIENIA (ustalone przez Radka 10.12.2026)
