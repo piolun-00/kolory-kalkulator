@@ -76,7 +76,7 @@ export function korekta(db, papierId, delta, opis = "Korekta") {
 // Numer: kolejny numer / inicjały opiekuna / produkt, np. „007/MP/Wizytówki” (formatka zlecenia Kolorów).
 // Licznik jeden wspólny, numeracja ciągła — WARTOŚĆ ROBOCZA, do potwierdzenia (wspólny czy osobny na opiekuna, reset co rok?).
 // tekst — treść zatwierdzona przez klienta (z tytułem „Zlecenie …”): zamrożona, ta sama idzie na produkcję.
-export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "", etapy = [], kto = "", materialy = "", snapshot = null }) {
+export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "", etapy = [], kto = "", materialy = "", snapshot = null, termin = "" }) {
   const n = kopia(db);
   n.licznik = (n.licznik || 0) + 1;
   const id = nid("z");
@@ -98,7 +98,7 @@ export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", 
     etapy: etapy.map((e) => ({ ...e, gotowe: null })), historia: [{ data: teraz(), kto, opis: "Utworzono zlecenie" }],
     // materiały: link do plików na Dysku Google; snapshot: dane wyceny (formularz, maszyny, cennik, wariant) — z nich
     // produkcja widzi rzut cięcia i kartę cięcia dokładnie taką, jaką zaakceptował klient
-    materialy: (materialy || "").trim(), snapshot });
+    materialy: (materialy || "").trim(), snapshot, termin: termin || "" });
   return { db: n, id, numer };
 }
 
@@ -257,5 +257,16 @@ export function ustawMaterialy(db, zlecenieId, link, kto = "") {
   if (!z || (z.materialy || "") === l) return n;
   z.materialy = l;
   z.historia.push({ data: teraz(), kto, opis: l ? "Zmieniono link do materiałów" : "Usunięto link do materiałów" });
+  return n;
+}
+
+// Termin realizacji (RRRR-MM-DD) — zmiana zostaje w historii zlecenia
+export function ustawTermin(db, zlecenieId, termin, kto = "") {
+  const n = kopia(db);
+  const z = n.zlecenia.find((x) => x.id === zlecenieId);
+  const t = String(termin || "").slice(0, 10);
+  if (!z || (z.termin || "") === t) return n;
+  z.historia.push({ data: teraz(), kto, opis: t ? `Termin realizacji: ${z.termin ? `${z.termin} → ` : ""}${t}` : "Usunięto termin realizacji" });
+  z.termin = t;
   return n;
 }

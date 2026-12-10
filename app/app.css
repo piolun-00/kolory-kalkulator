@@ -285,3 +285,40 @@ input.mini.is--ini { width: 64px; text-transform: uppercase; }
 .materialy a.btn { text-decoration: none; }
 .materialy .inline { justify-content: flex-start; }
 .materialy a.btn { color: var(--fg); }
+
+/* Terminy, kolory opiekunów, kalendarz, powiadomienia */
+.kropka { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex: none; }
+.termin { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 9px; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--soft); white-space: nowrap; }
+.termin.is--pilne { background: #e08a00; color: #fff; }
+.termin.is--po { background: var(--danger); color: #fff; }
+.termin.is--wkrotce { background: var(--warn-bg); color: var(--warn); }
+.termin.is--brak { background: none; padding: 0; }
+.nav small.is--alarm { background: var(--danger); color: #fff; border-radius: 9px; padding: 0 6px; }
+.legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); }
+.legenda span { display: inline-flex; align-items: center; }
+.swatche { display: flex; gap: 3px; }
+.swatch { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+.swatch.is--on { border-color: var(--panel); box-shadow: 0 0 0 1.5px var(--fg); }
+.opiekun { grid-template-columns: 64px minmax(0, 1fr) auto auto; }
+.kal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.kal > span { background: var(--panel); }
+.kal__dn { padding: 4px 6px; font-size: 11px; color: var(--muted); background: var(--soft) !important; }
+.kal__d { background: var(--panel); min-height: 74px; padding: 4px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.kal__d.is--minione { background: #fafaf8; }
+.kal__d.is--minione .kal__nr { color: #b7b7b0; }
+.kal__d.is--dzis { box-shadow: inset 0 0 0 2px var(--fg); }
+.kal__nr { font-size: 11px; color: var(--muted); }
+.kal__z { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--k); background: var(--soft); padding: 2px 5px; font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 1px; }
+.kal__z:hover { background: var(--line); }
+.kal__z.is--pilne { background: #fff1dc; }
+.kal__z.is--po { background: #fde4e1; color: var(--danger); }
+.kal__z.is--zamkniete { opacity: .45; text-decoration: line-through; }
+.alarm { position: fixed; right: 16px; bottom: 16px; z-index: 20; width: 340px; display: grid; gap: 6px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--danger); box-shadow: 0 8px 28px rgba(0,0,0,.12); border-radius: 2px; }
+.alarm__head { display: flex; justify-content: space-between; align-items: center; }
+.alarm__z { display: flex; align-items: flex-start; gap: 0; text-align: left; border: 0; background: var(--soft); padding: 7px 8px; border-radius: 2px; }
+.alarm__z small { display: block; color: var(--muted); }
+.alarm__z.is--po small { color: var(--danger); }
+.alarm__z.is--pilne small { color: var(--warn); }
+.alarm__z .kropka { margin-top: 4px; }
+input[type=date] { border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 6px 8px; width: 100%; }
+input[type=date].mini { width: auto; }

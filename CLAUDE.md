@@ -37,6 +37,11 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 - Zlecenie zapisuje `snapshot` (formularz, maszyny, cennik, id wariantu) z chwili akceptacji — z niego produkcja widzi
   rzut cięcia, kartę cięcia i wzory (`RzutZlecenia`, `policzWariant`), niezależnie od późniejszych zmian ustawień.
   `materialy` = link do plików na Dysku Google (pole w wycenie, zmiana w zleceniu przez role ze „statusy”, ślad w historii).
+- `engine/terminy.js` — termin realizacji zlecenia (RRRR-MM-DD): po terminie / pilne (≤ próg dni, ROBOCZO 3, dni
+  kalendarzowe, `TERMINY.prog`, zmiana w Kalendarzu przez admina i menadżera → `kk.terminy`) / wkrótce / w planie.
+  Kalendarz (wszystkie role): lista nadchodzących + 3 miesiące; kolor = opiekun (`OPIEKUNOWIE[].kolor`, edycja przy
+  opiekunach). Powiadomienia: licznik przy „Kalendarz”, okienko w rogu (zamykane do następnej zmiany), opcjonalnie
+  powiadomienia przeglądarki (tylko gdy aplikacja otwarta — prawdziwe przypomnienia mailem/push wymagają serwera).
 - `engine/produkcja.js` — etapy produkcji z technologii (papier → cięcie → [kaszerowanie] → druk → wykończenie → cięcie
   na użytki → pakowanie/wysyłka), ROBOCZE; w zleceniu `etapy[]` z `gotowe: {kto, data}` i `historia[]`.
 - `app/app.js` — 3 kolumny: nawigacja · formularz · podgląd (rzut cięcia SVG, matryca decyzji, wycena, karta cięcia).
@@ -54,7 +59,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   wyświetlanie od 1 mm w mm (tektury); filtr grubości w mm. Papier z kartoteki w wycenie = dane STAŁE (format, włókno,
   gramatura, grubość, cena — tylko do odczytu, zmiana w kartotece, wycena synchronizuje się sama); edytowalne zostają
   zwyżka i „liczę po”. Papier wpisany spoza kartoteki — pola edytowalne. Kartoteka przykładowa: Keaykolour (marka Antalis, nie Europapier) — ceny przykładowe.
-- Dane: localStorage (`kk.zlecenie`, `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`, `kk.sesja`). Magazyn MUSI trafić do wspólnej bazy
+- Dane: localStorage (`kk.zlecenie`, `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`, `kk.sesja`, `kk.terminy`). Magazyn MUSI trafić do wspólnej bazy
   (inaczej każdy pracownik ma swój stan) — to najbliższy etap.
 - Pasek nowej wersji jak w brandmanualu (`version.json`, tylko gdy wersja na serwerze nowsza).
 
@@ -75,8 +80,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 ## Otwarte (do decyzji Radka / Kolorów)
 - Stawka za linię cięcia (robocza 0,50 zł), wysokość stosu gilotyny (robocza 80 mm), próg włókna PX300 (135 g).
 - Licznik zleceń: roboczo jeden wspólny, numeracja ciągła — czy osobny na opiekuna, czy reset co rok?
-- Role: co ma być w „kalendarzu” menadżera (terminy zleceń?)
-  i „podglądzie pracy” (teraz: lista zleceń z postępem etapów)? Lista etapów produkcji do potwierdzenia z produkcją.
+- Terminy: dni kalendarzowe czy robocze (weekendy)? Próg „pilne” 3 dni — ok? „Podgląd pracy” = lista zleceń z postępem etapów? Lista etapów produkcji do potwierdzenia z produkcją.
 - Wzory na cyfrze: roboczo jeden układ formatki powtarzany N razy — czy drukarnia robi też różne układy na kolejnych arkuszach?
 - Błędy/anomalie arkusza zachowane do decyzji: sztanca 1000→1001, letterpress „kolejny kolor” od ustawień,
   sito na formatce cyfrowej (przelot na formatkę), etykiety w Offset.
