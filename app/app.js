@@ -978,7 +978,11 @@ function Cenniki({ C, setC, reset }) {
 // ===== Aplikacja =====
 function App({ konto, onWyloguj }) {
   const [view, setView] = useState("wycena");
-  const [z, setZ] = useState(() => merge(zlecenieDomyslne(), store.get("kk.zlecenie", null)));
+  const [z, setZ] = useState(() => {
+    const w = merge(zlecenieDomyslne(), store.get("kk.zlecenie", null));
+    if (!w.opiekun && konto.ini) w.opiekun = konto.ini;   // zalogowana osoba = opiekun nowej wyceny
+    return w;
+  });
   const [M, setMRaw] = useState(() => {
     const m = merge(clone(MASZYNY), store.get("kk.maszyny", null));
     // 2.12.2026: kaszerowanie maks. B3 (wcześniej robocze 500 × 300) — podnosimy stare zapisane ustawienie
@@ -1019,14 +1023,14 @@ function App({ konto, onWyloguj }) {
 
   // Bez confirm() (blokowany w osadzonych podglądach): pierwsze kliknięcie pyta, drugie czyści
   const [pytaj, setPytaj] = useState(false);
-  const nowe = () => { if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; } const n = zlecenieDomyslne(); setZ(n); store.set("kk.zlecenie", n); setPytaj(false); };
+  const nowe = () => { if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; } const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; setZ(n); store.set("kk.zlecenie", n); setPytaj(false); };
   return html`<div class=${`app${newVersion ? " has--banner" : ""}`}>
     ${newVersion && html`<div class="banner">Jest nowa wersja kalkulatora. Odśwież stronę skrótem <b>Cmd+Shift+R</b> — bieżąca wycena zostanie.</div>`}
     <header class="top">
       <span class="top__brand">KHOREI <span>Kalkulator</span><small>${VERSION}</small></span>
       <span class="top__status">${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}</span>
       <div class="top__actions"><button class=${`btn${pytaj ? " is--warn" : ""}`} onClick=${nowe}>${pytaj ? "Kliknij ponownie, aby wyczyścić" : "Nowa wycena"}</button>
-        <span class="top__user">${konto.imie}</span><button class="link" onClick=${onWyloguj}>Wyloguj</button></div>
+        <span class="top__user">${konto.imie}${konto.ini ? ` · ${konto.ini}` : ""}</span><button class="link" onClick=${onWyloguj}>Wyloguj</button></div>
     </header>
     <nav class="nav">
       <button class=${view === "wycena" ? "is--on" : ""} onClick=${() => setView("wycena")}>Wycena</button>

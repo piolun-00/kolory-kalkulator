@@ -26,7 +26,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
     Bez cyfry każdy wzór na własnych formatkach; na cyfrze wzory mieszane — ROBOCZO jeden układ formatki × N
     (najmniejsze N, przy którym ⌈nakład/N⌉ miejsc każdego wzoru mieści się na formatce), nadwyżki na wzór.
     Klisze / matryce / ustawienia sita, tłoczenia i letterpressu × liczba wzorów; przełącznik `naWzor: false` = wspólne.
-- `app/konta.js` — logowanie ETAPU TESTOWEGO: bramka w przeglądarce (konto „test”, hasło jako skrót SHA-256),
+- `app/konta.js` — logowanie ETAPU TESTOWEGO: bramka w przeglądarce, konta IMIENNE (nie mailowe — Kolory mają wspólne
+  info@kolory.co): radek (admin), mateusz (MP), asia (AKK), test; hasło jako skrót SHA-256. Inicjały konta = opiekun nowej wyceny.
   sesja w `kk.sesja`. To nie zabezpieczenie — w etapie 1 zastąpi je logowanie Google sprawdzane przez serwer
   (interfejs sesja() / zaloguj() / wyloguj() zostaje).
 - `app/app.js` — 3 kolumny: nawigacja · formularz · podgląd (rzut cięcia SVG, matryca decyzji, wycena, karta cięcia).

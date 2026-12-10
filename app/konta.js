@@ -10,7 +10,13 @@
 //
 // Hasło nie jest zapisane w kodzie wprost — tylko jego skrót SHA-256 („kolory-kalkulator:login:hasło”).
 
+// Konta imienne (nie mailowe): Kolory mają wspólną skrzynkę info@kolory.co, a w aplikacji liczy się, KTO pracuje —
+// inicjały trafiają do numeru zlecenia (opiekun), później do dziennika zmian. Rola „admin” = ustawienia, cenniki, konta.
+// Zmiana hasła: na tym etapie tylko w kodzie (nowy skrót); z serwerem (etap 1) — samodzielnie w aplikacji.
 export const KONTA = [
+  { login: "radek", hash: "5ed136ca5b3b91313bb66767fbc67abbda1553459885cfa1dc8b8d4cae5d2d6f", imie: "Radek", ini: "", rola: "admin" },
+  { login: "mateusz", hash: "e17c57278ec2e444e5f64398ea63bd198adb72aa048f211a75f9003580e19243", imie: "Mateusz", ini: "MP", rola: "obsluga" },
+  { login: "asia", hash: "1706ceff0818619349ee1642e7d3489ec3e3c6a4ee54c58fe5db40f2d7554bb5", imie: "Asia", ini: "AKK", rola: "obsluga" },
   { login: "test", hash: "67d70fce43eb21f42ccf13be6ac5a5a57ce0763e43f2692650aace8a0a0f87cd", imie: "Konto testowe", ini: "", rola: "admin" },
 ];
 
