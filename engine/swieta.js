@@ -47,11 +47,24 @@ export const usunNieobecnosc = (lista, id) => lista.filter((x) => x.id !== id);
 export const nieobecniWDniu = (lista, dataISO) => lista.filter((x) => x.od <= dataISO && dataISO <= x.do);
 
 // Dni robocze w zakresie (bez weekendów i świąt) — do planowania pracy
-export function dniRobocze(od, d) {
+export function dniRobocze(od, d, wydarzenia = []) {
   let n = 0;
   for (let t = new Date(`${od}T12:00`); t <= new Date(`${d}T12:00`); t.setDate(t.getDate() + 1)) {
     const dz = t.getDay(), s = iso(t.getFullYear(), t.getMonth() + 1, t.getDate());
-    if (dz !== 0 && dz !== 6 && !swieto(s)) n++;
+    if (dz !== 0 && dz !== 6 && !swieto(s) && !dzienWolnyFirmy(wydarzenia, s)) n++;
   }
   return n;
 }
+
+// ===== Wydarzenia firmowe: dzień wolny (cała firma), spotkanie, dostawa, inne =====
+// Wpis: { id, tytul, typ, od, do (włącznie), uwagi, dodal, data }. „Dzień wolny” liczy się jak święto w dniach roboczych.
+export const TYPY_WYDARZEN = ["dzień wolny", "spotkanie", "dostawa", "inne"];
+export function dodajWydarzenie(lista, w) {
+  const od = w.od, d = w.do && w.do >= w.od ? w.do : w.od;
+  if (!od || !(w.tytul || w.typ)) return lista;
+  return [...lista, { id: `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, tytul: (w.tytul || "").trim() || w.typ,
+    typ: w.typ || "inne", od, do: d, uwagi: (w.uwagi || "").trim(), dodal: w.dodal || "", data: new Date().toISOString() }];
+}
+export const usunWydarzenie = (lista, id) => lista.filter((x) => x.id !== id);
+export const wydarzeniaWDniu = (lista, dataISO) => lista.filter((x) => x.od <= dataISO && dataISO <= x.do);
+export const dzienWolnyFirmy = (lista, dataISO) => wydarzeniaWDniu(lista, dataISO).some((x) => x.typ === "dzień wolny");

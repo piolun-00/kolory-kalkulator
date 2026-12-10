@@ -49,6 +49,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   rok — słupki miesięcy r/r; filtr opiekuna; tabela zamiast wykresu; „Na co najdłużej czekamy”.
 - `engine/swieta.js` — 14 dni ustawowo wolnych (Wielkanoc liczona, Wigilia od 2025), `dniRobocze()`, nieobecności
   (urlop / wolne / chorobowe / inne, `kk.nieobecnosci`; każdy swoje, admin i menadżer też za innych) — w kalendarzu.
+  Wydarzenia firmowe (`kk.wydarzenia`): dzień wolny (cała firma, jak święto, odejmuje dzień roboczy), spotkanie, dostawa,
+  inne — dodaje obsługa klienta i wyżej (prawo „wydarzenia”), usuwa autor albo admin / menadżer.
 - Zlecenia: wyszukiwarka (numer, nazwa, klient, produkt, opiekun, treść; bez ogonków), zakończenie przez OKNO z pytaniem
   „ile zostało” per papier (must have Radka), `przywrocZlecenie()` — cofnięcie zakończenia / anulowania ruchami odwrotnymi
   (ruchy zamknięcia mają wspólny znacznik `akcja`).
@@ -71,7 +73,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   wyświetlanie od 1 mm w mm (tektury); filtr grubości w mm. Papier z kartoteki w wycenie = dane STAŁE (format, włókno,
   gramatura, grubość, cena — tylko do odczytu, zmiana w kartotece, wycena synchronizuje się sama); edytowalne zostają
   zwyżka i „liczę po”. Papier wpisany spoza kartoteki — pola edytowalne. Kartoteka przykładowa: Keaykolour (marka Antalis, nie Europapier) — ceny przykładowe.
-- Dane: localStorage (`kk.zlecenie`, `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`, `kk.sesja`, `kk.terminy`, `kk.nieobecnosci`). Magazyn MUSI trafić do wspólnej bazy
+- Dane: localStorage (`kk.zlecenie`, `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`, `kk.sesja`, `kk.terminy`, `kk.nieobecnosci`, `kk.wydarzenia`). Magazyn MUSI trafić do wspólnej bazy
   (inaczej każdy pracownik ma swój stan) — to najbliższy etap.
 - Pasek nowej wersji jak w brandmanualu (`version.json`, tylko gdy wersja na serwerze nowsza).
 

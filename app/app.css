@@ -364,3 +364,5 @@ input[type=date].mini { width: auto; }
 .kal__n { display: block; font-size: 10.5px; padding: 1px 5px; border-radius: 1px; background: #eeeeea; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kal__n.is--chorobowe { background: #f3eefc; color: #5b45b8; }
 .list__item.is--static { cursor: default; }
+.kal__w { display: block; font-size: 10.5px; padding: 1px 5px; border-radius: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #e9f1fc; color: #1b4f9a; }
+.kal__w.is--wolny { background: none; padding: 0; color: var(--danger); }

@@ -12,7 +12,7 @@ import htm from "htm";
 import { MASZYNY, CENNIK, PAPIER_FORMATY, WYCINKA, OPIEKUNOWIE, PRODUKTY, KOLORY_OPIEKUNOW, TERMINY } from "../engine/config.js";
 import { stanTerminu, opisDni, alarmy, grupyTerminow, dzisISO } from "../engine/terminy.js";
 import { nastepnyKrok, czasyEtapow, opisCzasu, zleceniaDoPrzychodu, seriaNarastajaca, miesiaceRoku, suma, zmiana } from "../engine/statystyki.js";
-import { swieto, TYPY_NIEOBECNOSCI, dodajNieobecnosc, usunNieobecnosc, nieobecniWDniu } from "../engine/swieta.js";
+import { swieto, TYPY_NIEOBECNOSCI, dodajNieobecnosc, usunNieobecnosc, nieobecniWDniu, TYPY_WYDARZEN, dodajWydarzenie, usunWydarzenie, wydarzeniaWDniu } from "../engine/swieta.js";
 import { tekstWyceny } from "../engine/tekst.js";
 import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE, KONTA } from "./konta.js";
 import { etapyProdukcji, postep } from "../engine/produkcja.js";
@@ -1096,6 +1096,29 @@ function RaportyPodglad({ db, f }) {
 
 // ===== Kalendarz terminów (wszystkie role) =====
 const MIESIACE = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"];
+// Wydarzenia firmowe: dzień wolny (cała firma), spotkanie, dostawa, inne — obsługa klienta i wyżej
+function Wydarzenia({ wyd, setWyd }) {
+  const moge = wolno("wydarzenia"), zarzadza = wolno("terminyUstawienia");
+  const [w, setW] = useState(() => ({ tytul: "", typ: "dzień wolny", od: dzisISO(), do: dzisISO(), uwagi: "" }));
+  const dzis = dzisISO();
+  const lista = wyd.filter((x) => x.do >= dzis).sort((a, b) => a.od.localeCompare(b.od));
+  if (!moge && !lista.length) return null;
+  return html`<section class="group is--open"><div class="group__head"><span class="group__title">Wydarzenia</span><span class="group__summary">${lista.length || "brak"}</span></div>
+    <div class="group__body">
+      ${moge && html`<div class="grid2">
+        <${Sel} label="Rodzaj" value=${w.typ} onChange=${(v) => setW({ ...w, typ: v })} options=${TYPY_WYDARZEN.map((t) => [t, t])} />
+        <${Txt} label="Nazwa" value=${w.tytul} placeholder=${w.typ === "dzień wolny" ? "np. inwentaryzacja, wolne za sobotę" : "np. spotkanie z Antalis"} onChange=${(v) => setW({ ...w, tytul: v })} />
+        <label class="f"><span class="f__label">Od</span><input type="date" value=${w.od} onInput=${(e) => setW({ ...w, od: e.target.value, do: w.do < e.target.value ? e.target.value : w.do })} /></label>
+        <label class="f"><span class="f__label">Do (włącznie)</span><input type="date" value=${w.do} min=${w.od} onInput=${(e) => setW({ ...w, do: e.target.value })} /></label>
+      </div>
+      <${Txt} label="Uwagi" value=${w.uwagi} placeholder="opcjonalnie" onChange=${(v) => setW({ ...w, uwagi: v })} />
+      <button class="btn" onClick=${() => { setWyd(dodajWydarzenie(wyd, { ...w, dodal: KONTO?.login })); setW({ ...w, tytul: "", uwagi: "" }); }}>Dodaj wydarzenie</button>`}
+      ${lista.length > 0 && html`<div class="list">${lista.map((x) => html`<div class="list__item is--static"><span><b>${x.tytul}</b> · ${x.typ}<small>${x.od === x.do ? dataKrotka(x.od) : `${dataKrotka(x.od)} – ${dataKrotka(x.do)}`}${x.uwagi ? ` · ${x.uwagi}` : ""}${x.dodal ? ` · dodał(a) ${osobaNazwa(x.dodal)}` : ""}</small></span>
+        ${moge && (zarzadza || x.dodal === KONTO?.login) && html`<button class="btn is--ghost" onClick=${() => setWyd(usunWydarzenie(wyd, x.id))}>Usuń</button>`}</div>`)}</div>`}
+      ${moge && html`<p class="f__hint">„Dzień wolny” dotyczy całej firmy — w kalendarzu wygląda jak święto.</p>`}
+    </div></section>`;
+}
+
 // Nieobecności: urlop / wolne / chorobowe / inne — każdy swoje, admin i menadżer także za innych
 function Nieobecnosci({ nieob, setNieob }) {
   const za = wolno("terminyUstawienia");
@@ -1118,7 +1141,7 @@ function Nieobecnosci({ nieob, setNieob }) {
         ${(za || x.kto === KONTO?.login) && html`<button class="btn is--ghost" onClick=${() => setNieob(usunNieobecnosc(nieob, x.id))}>Usuń</button>`}</div>`)}</div>`}
     </div></section>`;
 }
-function KalendarzPanel({ db, otworzZlecenie, prog, setProg, nieob, setNieob }) {
+function KalendarzPanel({ db, otworzZlecenie, prog, setProg, nieob, setNieob, wyd, setWyd }) {
   const g = grupyTerminow(db.zlecenia, new Date(), prog);
   const [zgoda, setZgoda] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "brak"));
   return html`<div class="panel__inner">
@@ -1128,13 +1151,14 @@ function KalendarzPanel({ db, otworzZlecenie, prog, setProg, nieob, setNieob }) 
       <div class="group__body"><div class="list">${l.map(({ z: x }) => html`<button class="list__item" onClick=${() => otworzZlecenie(x.id)}>
         <span><${Kropka} ini=${x.opiekun} /><b>${x.numer}</b> ${x.nazwa || "bez nazwy"} <${Termin} zl_=${x} /><small>${x.klient || "—"}${(x.etapy || []).length ? ` · etapy ${postep(x.etapy).gotowe}/${postep(x.etapy).wszystkie}` : ""}</small><${Krok} zl_=${x} /></span></button>`)}</div></div></section>`)}
     ${!db.zlecenia.some((x) => x.status === "w realizacji") && html`<p class="empty">Brak zleceń w realizacji.</p>`}
+    <${Wydarzenia} wyd=${wyd} setWyd=${setWyd} />
     <${Nieobecnosci} nieob=${nieob} setNieob=${setNieob} />
     ${wolno("terminyUstawienia") && html`<div class="cfg__row"><label>Pilne, gdy do terminu zostało</label><${Num} unit="dni" value=${prog} min=${0} onChange=${(v) => setProg(Math.max(0, Math.round(v)))} /></div>`}
     ${zgoda !== "brak" && html`<p class="note">${zgoda === "granted" ? "Powiadomienia w przeglądarce są włączone — dostaniesz je, gdy aplikacja jest otwarta." : zgoda === "denied" ? "Powiadomienia zablokowane w ustawieniach przeglądarki." : html`<button class="link" onClick=${() => Notification.requestPermission().then(setZgoda)}>Włącz powiadomienia w przeglądarce</button> — o zleceniach pilnych i po terminie.`}</p>`}
   </div>`;
 }
 const osobaNazwa = (kto) => KONTA.find((k) => k.login === kto)?.imie || kto;
-function KalendarzPodglad({ db, otworzZlecenie, prog, nieob }) {
+function KalendarzPodglad({ db, otworzZlecenie, prog, nieob, wyd }) {
   const dzis = new Date(), dzisS = dzisISO(dzis);
   const miesiace = [0, 1, 2].map((i) => new Date(dzis.getFullYear(), dzis.getMonth() + i, 1));
   const naDzien = {};
@@ -1150,8 +1174,10 @@ function KalendarzPodglad({ db, otworzZlecenie, prog, nieob }) {
           ${komorki.map((d) => { if (!d) return html`<span></span>`;
             const iso = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
             const lista = naDzien[iso] || [];
-            const sw = swieto(iso), dow = (start + d - 1) % 7, nb = nieobecniWDniu(nieob, iso);
-            return html`<div class=${`kal__d${iso === dzisS ? " is--dzis" : ""}${iso < dzisS ? " is--minione" : ""}${sw ? " is--swieto" : dow >= 5 ? " is--weekend" : ""}`}><span class="kal__nr">${d}${sw && html` <small>${sw}</small>`}</span>
+            const sw = swieto(iso), dow = (start + d - 1) % 7, nb = nieobecniWDniu(nieob, iso), wd = wydarzeniaWDniu(wyd, iso);
+            const wolny = wd.some((x) => x.typ === "dzień wolny");
+            return html`<div class=${`kal__d${iso === dzisS ? " is--dzis" : ""}${iso < dzisS ? " is--minione" : ""}${sw || wolny ? " is--swieto" : dow >= 5 ? " is--weekend" : ""}`}><span class="kal__nr">${d}${sw && html` <small>${sw}</small>`}</span>
+              ${wd.map((x) => html`<span class=${`kal__w is--${x.typ === "dzień wolny" ? "wolny" : "inne"}`} title=${`${x.tytul} — ${x.typ}${x.uwagi ? `: ${x.uwagi}` : ""}`}>${x.tytul}</span>`)}
               ${nb.map((x) => html`<span class=${`kal__n is--${x.typ}`} title=${`${osobaNazwa(x.kto)} — ${x.typ}${x.uwagi ? `: ${x.uwagi}` : ""}`}>${osobaNazwa(x.kto)} · ${x.typ}</span>`)}
               ${lista.map((x) => { const t = stanTerminu(x, dzis, prog); return html`<button class=${`kal__z is--${t.stan === "po terminie" ? "po" : t.stan === "pilne" ? "pilne" : t.stan === "zamkniete" ? "zamkniete" : "ok"}`} style=${`--k:${kolorOp(x.opiekun)}`} title=${`${x.numer} ${x.nazwa || ""} · ${x.klient || ""}`} onClick=${() => otworzZlecenie(x.id)}>${x.numer.split("/")[0]} ${x.nazwa || x.klient || ""}</button>`; })}</div>`; })}
         </div></div></div>`; })}</div>
@@ -1382,6 +1408,8 @@ function App({ konto, onWyloguj }) {
   const setProg = (v) => { setProgRaw(v); store.set("kk.terminy", { prog: v }); };
   PROG = prog;
   const [nieob, setNieobRaw] = useState(() => store.get("kk.nieobecnosci", []));
+  const [wyd, setWydRaw] = useState(() => store.get("kk.wydarzenia", []));
+  const setWyd = (l) => { setWydRaw(l); store.set("kk.wydarzenia", l); };
   const setNieob = (l) => { setNieobRaw(l); store.set("kk.nieobecnosci", l); };
   const [rapF, setRapF] = useState({ rodzaj: "miesiac", przes: 0, wg: "przyjecia", opiekun: konto.ini || "" });
   const [C, setCRaw] = useState(() => merge(clone(CENNIK), store.get("kk.cennik", null)));
@@ -1449,12 +1477,12 @@ function App({ konto, onWyloguj }) {
       ${view === "wycena" && html`<${Zlecenie} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
       ${view === "maszyny" && html`<${Maszyny} M=${M} setM=${setM} reset=${() => { setMRaw(clone(MASZYNY)); store.set("kk.maszyny", null); }} />`}
       ${view === "cenniki" && html`<${Cenniki} C=${C} setC=${setC} reset=${() => { setCRaw(clone(CENNIK)); store.set("kk.cennik", null); }} />`}
-      ${view === "kalendarz" && html`<${KalendarzPanel} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} setProg=${setProg} nieob=${nieob} setNieob=${setNieob} />`}
+      ${view === "kalendarz" && html`<${KalendarzPanel} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} setProg=${setProg} nieob=${nieob} setNieob=${setNieob} wyd=${wyd} setWyd=${setWyd} />`}
       ${view === "raporty" && html`<${RaportyPanel} db=${db} f=${rapF} setF=${setRapF} />`}
       ${view === "zlecenia" && html`<${ZleceniaPanel} db=${db} sel=${selZl} setSel=${setSelZl} opiekunowie=${opiekunowie} setOpiekunowie=${setOpiekunowie} />`}
       ${view === "magazyn" && html`<${MagazynPanel} db=${db} setDb=${setDb} f=${magF} setF=${setMagF} seg=${magSeg} setSeg=${setMagSeg} edytuj=${magEdit} setEdytuj=${setMagEdit} reset=${() => setDb(bazaStartowa(PAPIERY_PRZYKLADOWE, STANY_STARTOWE))} />`}
     </main>
-    ${view === "kalendarz" ? html`<${KalendarzPodglad} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} nieob=${nieob} />`
+    ${view === "kalendarz" ? html`<${KalendarzPodglad} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} nieob=${nieob} wyd=${wyd} />`
       : view === "raporty" ? html`<${RaportyPodglad} db=${db} f=${rapF} />`
       : view === "zlecenia" ? html`<${ZleceniePodglad} db=${db} setDb=${setDb} id=${selZl} />`
       : view === "magazyn" ? html`<${MagazynPodglad} db=${db} setDb=${setDb} f=${magF} seg=${magSeg} otworzZlecenie=${otworzZlecenie} edytuj=${magEdit} setEdytuj=${setMagEdit} />`

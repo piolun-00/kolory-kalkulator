@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wielkanoc, swieta, swieto, dodajNieobecnosc, nieobecniWDniu, dniRobocze } from "../engine/swieta.js";
+import { wielkanoc, swieta, swieto, dodajNieobecnosc, nieobecniWDniu, dniRobocze, dodajWydarzenie, wydarzeniaWDniu, usunWydarzenie } from "../engine/swieta.js";
 import { nastepnyKrok, czasyEtapow, opisCzasu, zleceniaDoPrzychodu, seriaNarastajaca, miesiaceRoku, zmiana } from "../engine/statystyki.js";
 
 test("Wielkanoc i święta ruchome (2026: 5.04, Boże Ciało 4.06; 2027: 28.03)", () => {
@@ -69,4 +69,12 @@ test("Przychód: netto z wyceny, data przyjęcia lub zakończenia, bez anulowany
   assert.deepEqual(miesiaceRoku(wgZak, 2026)[11], 350);
   assert.equal(zmiana(150, 100), 0.5);
   assert.equal(zmiana(10, 0), null);
+});
+
+test("Wydarzenia firmowe: dzień wolny odejmuje dzień roboczy, spotkanie nie", () => {
+  let W = dodajWydarzenie([], { typ: "dzień wolny", tytul: "Inwentaryzacja", od: "2026-12-28", dodal: "asia" });
+  W = dodajWydarzenie(W, { typ: "spotkanie", tytul: "Spotkanie z Antalis", od: "2026-12-29", do: "2026-12-29" });
+  assert.equal(dniRobocze("2026-12-28", "2026-12-31", W), 3);
+  assert.equal(wydarzeniaWDniu(W, "2026-12-29")[0].tytul, "Spotkanie z Antalis");
+  assert.equal(usunWydarzenie(W, W[0].id).length, 1);
 });

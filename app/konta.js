@@ -31,10 +31,11 @@ export const KONTA = [
 // termin zmieniają role ze „statusy”, próg „pilne” — admin i menadżer („terminyUstawienia”).
 // Raporty (przychód opiekunów, czasy etapów) — obsługa klienta i wyżej (bez produkcji: to kwoty).
 // Nieobecności: każdy dodaje swoje; admin i menadżer — także za innych.
+// Wydarzenia firmowe w kalendarzu (dzień wolny, spotkanie, dostawa, inne) — obsługa klienta i wyżej.
 export const ROLE = {
-  admin: { nazwa: "Admin", prawa: ["wycena", "ceny", "raporty", "zlecenia", "kalendarz", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki", "maszyny", "opiekunowie", "terminyUstawienia"] },
-  menadzer: { nazwa: "Menadżer", prawa: ["wycena", "ceny", "raporty", "zlecenia", "kalendarz", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki", "terminyUstawienia"] },
-  obsluga: { nazwa: "Obsługa klienta", prawa: ["wycena", "ceny", "raporty", "zlecenia", "kalendarz", "statusy", "etapy", "papierIlosc", "magazyn"] },
+  admin: { nazwa: "Admin", prawa: ["wycena", "ceny", "raporty", "zlecenia", "kalendarz", "wydarzenia", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki", "maszyny", "opiekunowie", "terminyUstawienia"] },
+  menadzer: { nazwa: "Menadżer", prawa: ["wycena", "ceny", "raporty", "zlecenia", "kalendarz", "wydarzenia", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki", "terminyUstawienia"] },
+  obsluga: { nazwa: "Obsługa klienta", prawa: ["wycena", "ceny", "raporty", "zlecenia", "kalendarz", "wydarzenia", "statusy", "etapy", "papierIlosc", "magazyn"] },
   produkcja: { nazwa: "Produkcja", prawa: ["zlecenia", "kalendarz", "etapy", "papierIlosc"] },
 };
 export const moze = (konto, prawo) => !!konto && (ROLE[konto.rola]?.prawa || []).includes(prawo);
