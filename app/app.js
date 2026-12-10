@@ -15,7 +15,7 @@ import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE } from "./konta.js
 import { etapyProdukcji, postep } from "../engine/produkcja.js";
 import { planuj, wariantFormatki, wloknoFormatki, listaWzorow } from "../engine/cut.js";
 import { porownaj, wyroznione, cenaArkusza } from "../engine/pricing.js";
-import { bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA, oznaczEtap, cofnijEtap, zuzyjZBufora } from "../engine/magazyn.js";
+import { ustawMaterialy, bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA, oznaczEtap, cofnijEtap, zuzyjZBufora } from "../engine/magazyn.js";
 import { PAPIERY_PRZYKLADOWE, STANY_STARTOWE, TYPY_PAPIERU } from "../engine/papiery.js";
 
 const html = htm.bind(h);
@@ -38,6 +38,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 
 export const zlecenieDomyslne = () => ({
   nazwa: "", klient: "", produkt: "", opiekun: "",
+  materialy: "",       // link do materiałów na Dysku Google (dla produkcji)
   uwagiKlient: "", uwagiProdukcja: "",
   tekstReczny: null,   // tekst wyceny poprawiony ręcznie (null = generowany z wyceny)
   tekstCena: false,    // dołączyć cenę do tekstu
@@ -242,6 +243,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
       <${Sel} label="Opiekun" value=${z.opiekun} onChange=${(v) => up((x) => { x.opiekun = v; })}
         options=${[["", "—"], ...opiekunowie.map((o) => [o.ini, `${o.ini} · ${o.imie}`])]} />
     </div>
+    <${Txt} label="Materiały — link do Dysku Google" value=${z.materialy || ""} placeholder="https://drive.google.com/…" onChange=${(v) => up((x) => { x.materialy = v; })} />
     <datalist id="kk-produkty">${PRODUKTY.map((p) => html`<option value=${p} />`)}</datalist>
 
     <${Group} id="produkt" title="1  Użytek" open=${open.produkt} toggle=${tg("produkt")}
@@ -530,6 +532,16 @@ function Kompromis({ s, cmp, przyjmij }) {
   </div>`;
 }
 
+// Wariant wyceny z formularza — ta sama ścieżka w podglądzie wyceny i w zleceniu (rzut cięcia dla produkcji)
+function policzWariant(z, M, C, sel = null) {
+  const plan = planuj(z, M);
+  const F = z.formatka;
+  const wyb = F.tryb === "wybrana" ? wariantFormatki(z, M, plan, { ...F, nx: F.siatka ? F.nx : 0, ny: F.siatka ? F.ny : 0, urot: F.siatka ? F.urot : "auto" }) : null;
+  const cmp = porownaj(z, plan, C, wyb);
+  const s = cmp.lista.find((x) => x.id === sel) || cmp.wybrana || cmp.best;
+  return { plan, wyb, cmp, s };
+}
+
 function Podglad({ z, up, M, C, mag }) {
   const plan = useMemo(() => planuj(z, M), [z, M]);
   const F = z.formatka;
@@ -591,7 +603,7 @@ function Podglad({ z, up, M, C, mag }) {
 
       <${TekstWyceny} z=${z} up=${up} s=${s} />
 
-      <${PapierMagazyn} z=${z} s=${s} mag=${mag} />
+      <${PapierMagazyn} z=${z} s=${s} mag=${mag} M=${M} C=${C} />
 
       <div class="card">
         <div class="card__head"><span class="card__title">Karta cięcia</span><span class="card__sub">dla introligatorni</span></div>
@@ -641,7 +653,7 @@ function TekstWyceny({ z, up, s }) {
 }
 
 // ===== Papier i magazyn w wycenie: ile mamy, ile domówić, utworzenie zlecenia =====
-function PapierMagazyn({ z, s, mag }) {
+function PapierMagazyn({ z, s, mag, M, C }) {
   const { db, setDb, otworzZlecenie } = mag;
   const kasz = z.technologie.kaszerowanie.on;
   const poz = [["papier", z.papier], ...(kasz ? [["papier2", z.papier2]] : [])].map(([k, p]) => {
@@ -654,7 +666,8 @@ function PapierMagazyn({ z, s, mag }) {
     const r = utworzZlecenie(db, {
       nazwa: z.nazwa, klient: z.klient, produkt: z.produkt, opiekun: z.opiekun,
       tekst: z.tekstReczny ?? tekstZWyceny(z, s), uwagiKlient: z.uwagiKlient, uwagiProdukcja: z.uwagiProdukcja,
-      etapy: etapyProdukcji(z, s), kto: KONTO?.login || "",
+      etapy: etapyProdukcji(z, s), kto: KONTO?.login || "", materialy: z.materialy || "",
+      snapshot: { z: JSON.parse(JSON.stringify(z)), M: JSON.parse(JSON.stringify(M)), C: JSON.parse(JSON.stringify(C)), wariant: s.id },
       pozycje: poz.filter((x) => x.wKartotece).map((x) => ({ papierId: x.p.id, potrzeba: s.arkuszy })),
       wycena: { netto: s.wycena.netto, brutto: s.wycena.brutto, naklad: z.naklad, uzytek: z.uzytek, formatka: { w: s.formatka.w, h: s.formatka.h, uzytkow: s.formatka.uzytkow }, arkuszy: s.arkuszy, formatek: s.formatek.zArkuszy },
     });
@@ -772,6 +785,42 @@ function Etapy({ zl_, db, setDb, otwarte }) {
     ${!wolno("etapy") && html`<p class="note">Etapy odhacza produkcja.</p>`}</div>
   </div>`;
 }
+// Rzut cięcia i karta cięcia w zleceniu — liczone z danych zamrożonych przy akceptacji (nie z bieżących ustawień)
+function RzutZlecenia({ snap }) {
+  const r = useMemo(() => { try { return policzWariant(snap.z, snap.M, snap.C, snap.wariant); } catch { return null; } }, [snap]);
+  if (!r?.s) return null;
+  const { plan, s } = r, z = snap.z, g = grainInFormatka(plan, s);
+  return html`<div class="card">
+      <div class="card__head"><span class="card__title">Rzut cięcia</span><span class="card__sub">arkusz → formatka → użytek</span></div>
+      <div class="card__body"><div class="flow">
+        <figure><${ArkuszSVG} plan=${plan} s=${s} M=${snap.M} />
+          <figcaption><span><b>Arkusz ${plan.arkusz.w} × ${plan.arkusz.h}</b> · ${s.kanapki ? `${s.kanapki.naArkusz} × kanapka ${mm(s.kanapki.w)} × ${mm(s.kanapki.h)} · ` : ""}${s.formatek.naArkusz} formatek</span><span>${s.arkuszy} ark. · ${s.formatek.zArkuszy} formatek · ${s.wydrukowane} uż.</span></figcaption></figure>
+        <figure><${FormatkaSVG} s=${s} grainAxis=${g} />
+          <figcaption><span><b>${s.formatka.netto ? "Użytek" : "Formatka"} ${mm(s.formatka.w)} × ${mm(s.formatka.h)}</b>${s.formatka.netto ? "" : ` · ${s.formatka.nx} × ${s.formatka.ny} uż.`}</span><span>włókno ∥ boku ${mm(bokWlokna(s.formatka.w, s.formatka.h, g))} mm · użytek ${mm(z.uzytek.w)} × ${mm(z.uzytek.h)}</span></figcaption></figure>
+      </div></div>
+    </div>
+    ${s.wzory && s.wzory.pozycje.length > 1 && html`<${WzoryPodglad} s=${s} />`}
+    <div class="card">
+      <div class="card__head"><span class="card__title">Karta cięcia</span><span class="card__sub">dla introligatorni</span></div>
+      <div class="card__body"><${Karta} z=${z} plan=${plan} s=${s} M=${snap.M} /></div>
+    </div>`;
+}
+// Link do materiałów na Dysku Google: otwieranie dla wszystkich, zmiana dla ról ze statusami
+function Materialy({ zl_, db, setDb }) {
+  const [edytuj, setEdytuj] = useState(false);
+  const [v, setV] = useState(zl_.materialy || "");
+  useEffect(() => { setV(zl_.materialy || ""); setEdytuj(false); }, [zl_.id, zl_.materialy]);
+  const link = zl_.materialy && /^https?:\/\//i.test(zl_.materialy) ? zl_.materialy : null;
+  const moge = wolno("statusy");
+  return html`<div class="materialy">
+    <span class="f__label">Materiały</span>
+    ${edytuj ? html`<div class="inline"><input type="text" value=${v} placeholder="https://drive.google.com/…" onInput=${(e) => setV(e.target.value)} />
+        <button class="btn is--primary" onClick=${() => { setDb(ustawMaterialy(db, zl_.id, v, KONTO?.login || "")); setEdytuj(false); }}>Zapisz</button>
+        <button class="btn is--ghost" onClick=${() => setEdytuj(false)}>Anuluj</button></div>`
+      : html`<div class="inline">${link ? html`<a class="btn" href=${link} target="_blank" rel="noopener noreferrer">Otwórz materiały na Dysku ↗</a>` : html`<span class="note">${zl_.materialy ? zl_.materialy : "Brak linku do materiałów."}</span>`}
+        ${moge && html`<button class="link" onClick=${() => setEdytuj(true)}>${zl_.materialy ? "Zmień link" : "Dodaj link"}</button>`}</div>`}
+  </div>`;
+}
 function ZleceniePodglad({ db, setDb, id }) {
   const zl_ = db.zlecenia.find((x) => x.id === id);
   const [zost, setZost] = useState({});
@@ -793,14 +842,16 @@ function ZleceniePodglad({ db, setDb, id }) {
         <div class="stat"><span>Arkusz drukowy</span><b>${mm(w.formatka.w)} × ${mm(w.formatka.h)}</b></div>
         <div class="stat"><span>Arkuszy kupowanych</span><b>${w.arkuszy}</b></div>
       </div>`}
-      ${(zl_.tekst || zl_.uwagiProdukcja) && html`<div class="card">
+      <div class="card">
         <div class="card__head"><span class="card__title">Treść zlecenia</span><span class="card__sub">zatwierdzona przez klienta — bez zmian na produkcję</span></div>
         <div class="card__body">
+          <${Materialy} zl_=${zl_} db=${db} setDb=${setDb} />
           ${zl_.tekst && html`<pre class="tekst">${bezCen(zl_.tekst)}</pre><div class="actions"><${Kopiuj} tekst=${bezCen(zl_.tekst)} /></div>`}
           ${zl_.uwagiProdukcja?.trim() && html`<div class="uwagi"><b>Uwagi dla produkcji</b><span>${zl_.uwagiProdukcja.trim()}</span></div>`}
         </div>
-      </div>`}
+      </div>
       ${(zl_.etapy || []).length > 0 && html`<${Etapy} zl_=${zl_} db=${db} setDb=${setDb} otwarte=${otwarte} />`}
+      ${zl_.snapshot && html`<${RzutZlecenia} snap=${zl_.snapshot} />`}
       <div class="card">
         <div class="card__head"><span class="card__title">Papier w buforze</span><span class="card__sub">osobny regał dla tego zlecenia</span></div>
         <div class="card__body">

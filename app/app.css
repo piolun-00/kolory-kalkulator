@@ -278,3 +278,10 @@ input.mini.is--ini { width: 64px; text-transform: uppercase; }
 .pasek > i { display: block; height: 100%; background: var(--fg); }
 .akcje { display: grid; gap: 8px; }
 .top__user small { color: var(--muted); font-size: 12px; margin-left: 4px; }
+
+/* Materiały (link do Dysku) */
+.materialy { display: grid; gap: 6px; margin-bottom: 14px; }
+.materialy input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 7px 9px; }
+.materialy a.btn { text-decoration: none; }
+.materialy .inline { justify-content: flex-start; }
+.materialy a.btn { color: var(--fg); }

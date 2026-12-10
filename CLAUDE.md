@@ -34,6 +34,9 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   produkcja — tylko zlecenia: etapy „Gotowe”, bez cen. Ilość papieru (dostawa, pocięto, zostało, korekta) — każda rola.
   Każdy ruch papieru i etap zapisuje login (`kto`). To nie zabezpieczenie — w etapie 1 logowanie sprawdza serwer
   (interfejs sesja() / zaloguj() / wyloguj() / moze() zostaje).
+- Zlecenie zapisuje `snapshot` (formularz, maszyny, cennik, id wariantu) z chwili akceptacji — z niego produkcja widzi
+  rzut cięcia, kartę cięcia i wzory (`RzutZlecenia`, `policzWariant`), niezależnie od późniejszych zmian ustawień.
+  `materialy` = link do plików na Dysku Google (pole w wycenie, zmiana w zleceniu przez role ze „statusy”, ślad w historii).
 - `engine/produkcja.js` — etapy produkcji z technologii (papier → cięcie → [kaszerowanie] → druk → wykończenie → cięcie
   na użytki → pakowanie/wysyłka), ROBOCZE; w zleceniu `etapy[]` z `gotowe: {kto, data}` i `historia[]`.
 - `app/app.js` — 3 kolumny: nawigacja · formularz · podgląd (rzut cięcia SVG, matryca decyzji, wycena, karta cięcia).

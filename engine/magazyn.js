@@ -76,7 +76,7 @@ export function korekta(db, papierId, delta, opis = "Korekta") {
 // Numer: kolejny numer / inicjały opiekuna / produkt, np. „007/MP/Wizytówki” (formatka zlecenia Kolorów).
 // Licznik jeden wspólny, numeracja ciągła — WARTOŚĆ ROBOCZA, do potwierdzenia (wspólny czy osobny na opiekuna, reset co rok?).
 // tekst — treść zatwierdzona przez klienta (z tytułem „Zlecenie …”): zamrożona, ta sama idzie na produkcję.
-export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "", etapy = [], kto = "" }) {
+export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "", etapy = [], kto = "", materialy = "", snapshot = null }) {
   const n = kopia(db);
   n.licznik = (n.licznik || 0) + 1;
   const id = nid("z");
@@ -95,7 +95,10 @@ export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", 
   n.zlecenia.push({ id, numer, tytul: tytulZl, nazwa: nazwa || "", klient: klient || "", produkt: produkt || "", opiekun: opiekun || "",
     status: "w realizacji", utworzone: teraz(), pozycje: poz, wycena,
     tekst: tekst ? zamienTytul(tekst, tytulZl) : "", uwagiKlient, uwagiProdukcja,
-    etapy: etapy.map((e) => ({ ...e, gotowe: null })), historia: [{ data: teraz(), kto, opis: "Utworzono zlecenie" }] });
+    etapy: etapy.map((e) => ({ ...e, gotowe: null })), historia: [{ data: teraz(), kto, opis: "Utworzono zlecenie" }],
+    // materiały: link do plików na Dysku Google; snapshot: dane wyceny (formularz, maszyny, cennik, wariant) — z nich
+    // produkcja widzi rzut cięcia i kartę cięcia dokładnie taką, jaką zaakceptował klient
+    materialy: (materialy || "").trim(), snapshot });
   return { db: n, id, numer };
 }
 
@@ -243,5 +246,16 @@ export function zuzyjZBufora(db, zlecenieId, papierId, ilosc, opis = "Zużycie")
   const ile = Math.min(Math.max(0, Math.round(ilosc)), stanBufora(n, zlecenieId, papierId));
   if (!z || !ile) return n;
   ruch(n, { segment: "bufor", papierId, ilosc: -ile, typ: "zuzycie", zlecenieId, opis: `${opis} — ${z.numer}` });
+  return n;
+}
+
+// Link do materiałów (Dysk Google) — można dopisać lub poprawić po utworzeniu zlecenia; zmiana zostaje w historii
+export function ustawMaterialy(db, zlecenieId, link, kto = "") {
+  const n = kopia(db);
+  const z = n.zlecenia.find((x) => x.id === zlecenieId);
+  const l = String(link || "").trim();
+  if (!z || (z.materialy || "") === l) return n;
+  z.materialy = l;
+  z.historia.push({ data: teraz(), kto, opis: l ? "Zmieniono link do materiałów" : "Usunięto link do materiałów" });
   return n;
 }
