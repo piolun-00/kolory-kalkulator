@@ -13,13 +13,13 @@
 // Konta imienne (nie mailowe): Kolory mają wspólną skrzynkę info@kolory.co, a w aplikacji liczy się, KTO pracuje —
 // inicjały trafiają do numeru zlecenia (opiekun), login do historii zleceń i ruchów magazynu.
 // Zmiana hasła: na tym etapie tylko w kodzie (nowy skrót); z serwerem (etap 1) — samodzielnie w aplikacji.
-// ETAP TESTOWY (decyzja Radka 10.12.2026): hasła proste — hasło = login. Przed wspólną bazą zmienić na prawdziwe.
+// ETAP TESTOWY (decyzja Radka 10.12.2026): hasła proste — „login-1” (np. mateusz-1). Przed wspólną bazą zmienić na prawdziwe.
 export const KONTA = [
-  { login: "admin", hash: "8c7b9729836ed4df3c4247af68190b473ac07b6ac669fdd1de0ad884a039ecf5", imie: "Admin", ini: "", rola: "admin" },
-  { login: "marcin", hash: "f8c20b60d1629dff4634b3e989c0aa046b3078abbc363f094f38b7e2cccb0b8c", imie: "Marcin", ini: "", rola: "menadzer" },
-  { login: "mateusz", hash: "3634da560fdff103a7a6cc648c3b5c9803ba6ede0348a9f444598bf5a430dec1", imie: "Mateusz", ini: "MP", rola: "obsluga" },
-  { login: "asia", hash: "ac48f5021ca27bbea43a343b693da430aa712fb40e4fcf28bd4f480309405253", imie: "Asia", ini: "AKK", rola: "obsluga" },
-  { login: "produkcja", hash: "7ef2afd6f3452c1385d063c953742ce294de0998cd1bf4e048aa14a9a64bcc05", imie: "Produkcja", ini: "", rola: "produkcja" },
+  { login: "admin", hash: "b18513b3d9d42fa65975436ce527a33e29662c175937ef95c73b8cdac680ec14", imie: "Admin", ini: "", rola: "admin" },
+  { login: "marcin", hash: "5e6636efa61fa1b6491807c0dfcad5bb2634d2a7ddd0960e9f1ee4387418db73", imie: "Marcin", ini: "", rola: "menadzer" },
+  { login: "mateusz", hash: "5278f32d06d5515f7bd59a8239ed04865549c3fb0856e2cf9b8ce3c9e7fd6602", imie: "Mateusz", ini: "MP", rola: "obsluga" },
+  { login: "asia", hash: "3ddcce8b52b9b5da58a438ed62cdfee16e02769a0dc71e1b825de50db8c54f30", imie: "Asia", ini: "AKK", rola: "obsluga" },
+  { login: "produkcja", hash: "fb6d84b67c6b67101a829c931f9bd11ee427624cb51263636432e6c7563d49a8", imie: "Produkcja", ini: "", rola: "produkcja" },
 ];
 
 // ROLE I UPRAWNIENIA (ustalone przez Radka 10.12.2026)
