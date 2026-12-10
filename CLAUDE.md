@@ -30,7 +30,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   info@kolory.co): admin (Radek, rola admin), marcin (menadżer), mateusz (MP) i asia (AKK) (obsługa klienta), produkcja
   (jedno konto). Hasła testowe proste („login-1”, np. mateusz-1, decyzja Radka 10.12) — zmienić przed etapem 1. Skrót SHA-256, sesja w `kk.sesja`. Inicjały konta = opiekun nowej wyceny.
   ROLE i `moze(konto, prawo)` (ustalone 10.12.2026): admin — wszystko z konfiguracją (maszyny, opiekunowie);
-  menadżer — ceny, cenniki, kartoteka, magazyn, statusy, etapy; obsługa — wyceny, zlecenia, statusy, magazyn (podgląd etapów);
+  menadżer — ceny, cenniki, kartoteka, magazyn, statusy, etapy; obsługa — wyceny, zlecenia, statusy, magazyn, etapy (odhacza też etapy);
   produkcja — tylko zlecenia: etapy „Gotowe”, bez cen. Ilość papieru (dostawa, pocięto, zostało, korekta) — każda rola.
   Każdy ruch papieru i etap zapisuje login (`kto`). To nie zabezpieczenie — w etapie 1 logowanie sprawdza serwer
   (interfejs sesja() / zaloguj() / wyloguj() / moze() zostaje).
@@ -72,7 +72,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 ## Otwarte (do decyzji Radka / Kolorów)
 - Stawka za linię cięcia (robocza 0,50 zł), wysokość stosu gilotyny (robocza 80 mm), próg włókna PX300 (135 g).
 - Licznik zleceń: roboczo jeden wspólny, numeracja ciągła — czy osobny na opiekuna, czy reset co rok?
-- Role: czy obsługa też odhacza etapy (teraz tylko podgląd)? Co ma być w „kalendarzu” menadżera (terminy zleceń?)
+- Role: co ma być w „kalendarzu” menadżera (terminy zleceń?)
   i „podglądzie pracy” (teraz: lista zleceń z postępem etapów)? Lista etapów produkcji do potwierdzenia z produkcją.
 - Wzory na cyfrze: roboczo jeden układ formatki powtarzany N razy — czy drukarnia robi też różne układy na kolejnych arkuszach?
 - Błędy/anomalie arkusza zachowane do decyzji: sztanca 1000→1001, letterpress „kolejny kolor” od ustawień,

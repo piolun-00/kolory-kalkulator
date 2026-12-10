@@ -25,13 +25,13 @@ export const KONTA = [
 // ROLE I UPRAWNIENIA (ustalone przez Radka 10.12.2026)
 //   admin     — pełny dostęp, w tym konfiguracja (maszyny, opiekunowie, konta)
 //   menadzer  — ceny, papiery (kartoteka), magazyn, podgląd pracy i statusy
-//   obsluga   — wyceny, zlecenia, statusy, podgląd produkcji
+//   obsluga   — wyceny, zlecenia, statusy, etapy produkcji (odhacza też etapy — Radek 10.12.2026)
 //   produkcja — tylko zlecenia: etapy „Gotowe”, bez cen
 // Ilość papieru (dostawa, pocięto, zostało, korekta) zmienia KAŻDA rola.
 export const ROLE = {
   admin: { nazwa: "Admin", prawa: ["wycena", "ceny", "zlecenia", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki", "maszyny", "opiekunowie"] },
   menadzer: { nazwa: "Menadżer", prawa: ["wycena", "ceny", "zlecenia", "statusy", "etapy", "papierIlosc", "magazyn", "kartoteka", "cenniki"] },
-  obsluga: { nazwa: "Obsługa klienta", prawa: ["wycena", "ceny", "zlecenia", "statusy", "papierIlosc", "magazyn"] },
+  obsluga: { nazwa: "Obsługa klienta", prawa: ["wycena", "ceny", "zlecenia", "statusy", "etapy", "papierIlosc", "magazyn"] },
   produkcja: { nazwa: "Produkcja", prawa: ["zlecenia", "etapy", "papierIlosc"] },
 };
 export const moze = (konto, prawo) => !!konto && (ROLE[konto.rola]?.prawa || []).includes(prawo);
