@@ -227,7 +227,7 @@ test("Tekst wyceny wg formatki Kolorów: tytuł, format, nakład, papier, druk, 
   assert.equal(t[1], "Format: 90x50 mm");
   assert.equal(t[2], "Nakład: 300 szt.");
   assert.equal(t[3], "Papier: Keaykolour Jet Black 300 g + Keaykolour China White 300 g (kaszerowane)");
-  assert.equal(t[4], "Druk: tłoczenie 9x5 cm");
+  assert.equal(t[4], "Druk: tłoczenie 9x5 cm (strona A)");   // kaszerowane: strona kanapki (10.12.2026)
   assert.equal(t[5], "Introligatorka: Kaszerowanie, cięcie");
   assert.equal(t[6], "Uwagi: Termin 7 dni roboczych");
 });
@@ -291,4 +291,54 @@ test("Tekst wyceny z różnymi nakładami: lista wzorów pod nakładem", () => {
   assert.equal(t[8], "    N6: 50 szt.");
   assert.equal(tekstWyceny(zl({ naklad: 500, wzory: 5 })).split("\n")[2], "Nakład: 500 szt. (5 wzorów po 100 szt.)");
   assert.equal(tekstWyceny(zl({ naklad: 300, wzory: 3 })).split("\n")[2], "Nakład: 300 szt. (3 wzory po 100 szt.)");
+});
+
+// Kaszerowanie dwóch różnych papierów (ustalone z Radkiem 10.12.2026): papier 2 z własnym formatem, włóknem i zwyżką.
+// Wizytówki 90 × 50, 500 szt., bez cyfry: papier 1 B1 700 × 1000 LG → 4 kanapki 345 × 495 (włókno ∥ 495) → 28 kanapek z 7 ark.
+const kasz2 = (papier2) => zl({ papier: { gram: 300, mikrony: 435, cenaDostawcy: 9.8, cenaLicze: 0 },
+  papier2: { cenaDostawcy: 6, cenaLicze: 0, mikrony: 300, ...papier2 },
+  uzytek: { w: 90, h: 50, wlokno: "dlugi" }, naklad: 500, montaz: 1, rozcinka: 3, margines: 7,
+  technologie: { ciecie: { on: true }, kaszerowanie: { on: true }, letterpress: { on: true, matryc: 3, ustawien: 1, klisz: 1 } } });
+
+test("Kaszerowanie: papier 2 jak papier 1 — tyle samo arkuszy, jak w arkuszu", () => {
+  const b = porownaj(kasz2({}), planuj(kasz2({}), MASZYNY), CENNIK).best;
+  assert.equal(b.papier2.jakPapier1, true);
+  assert.equal(b.papier2.arkuszy, b.arkuszy);
+  // papier: 7 × 9,8 × 1,3 + 7 × 6 × 1,3 = 89,18 + 54,60
+  assert.equal(b.wycena.pozycje.find((l) => l.id === "papier").kwota, 143.78);
+});
+
+test("Kaszerowanie: papier 2 z B2 500 × 700 LG — 1 kanapka 345 × 495 z arkusza, 25 ark. (+ własna zwyżka)", () => {
+  const z = kasz2({ arkusz: { jakPapier1: false, a: 500, b: 700, wlokno: "dlugie" }, zwyzka: 2 });
+  const b = porownaj(z, planuj(z, MASZYNY), CENNIK).best;
+  // potrzeba kanapek: 500 jedynek / 20 na kanapce = 25; B2 po obcięciu 490 × 690 → 1 kanapka ze zgodnym włóknem
+  assert.equal(b.papier2.potrzeba, 25);
+  assert.equal(b.papier2.naArkusz, 1);
+  assert.equal(b.papier2.arkuszy, 27);
+  assert.equal(b.papier2.wloknoZgodne, true);
+  assert.equal(b.arkuszy, 7);   // papier 1 bez zmian
+  // papier: 7 × 12,74 + 27 × 7,80 = 89,18 + 210,60
+  assert.equal(b.wycena.pozycje.find((l) => l.id === "papier").kwota, 299.78);
+  // stos kanapki = 435 + 300 µm
+  assert.equal(b.ciecia.stosyKanapka, Math.ceil((28 * 0.735) / 80));
+});
+
+test("Kaszerowanie: papier 2 z włóknem w poprzek — liczymy, ale z ostrzeżeniem", () => {
+  const z = kasz2({ arkusz: { jakPapier1: false, a: 500, b: 700, wlokno: "krotkie" } });
+  const p = planuj(z, MASZYNY);
+  const b = porownaj(z, p, CENNIK).best;
+  assert.equal(b.papier2.wloknoZgodne, false);
+  assert.equal(b.papier2.naArkusz, 1);
+  assert.match(b.papier2.ostrzezenie, /włókno w poprzek/);
+});
+
+test("Kaszerowanie: strona kanapki w tekście i etapach; kaszerowanie przed drukiem cyfrowym", async () => {
+  const { etapyProdukcji } = await import("../engine/produkcja.js");
+  const z = zl({ technologie: { kaszerowanie: { on: true }, cyfra: { on: true, kolor: "4+4" }, tloczenie: { on: true, a: 9, b: 5, strony: 2, strona: "AB" }, foliowanie: { on: true, strony: 1, strona: "B" } } });
+  const t = tekstWyceny(z).split("\n");
+  assert.ok(t.includes("Druk: cyfrowy 4+4 + tłoczenie 9x5 cm (obie strony)"));
+  assert.ok(t.some((l) => l.includes("foliowanie (strona B)")));
+  const e = etapyProdukcji(z, null).map((x) => x.id);
+  assert.ok(e.indexOf("kaszerowanie") < e.indexOf("cyfra"));
+  assert.equal(etapyProdukcji(z, null).find((x) => x.id === "tloczenie").nazwa, "Tłoczenie — obie strony");
 });

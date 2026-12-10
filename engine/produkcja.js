@@ -26,11 +26,15 @@ export function etapyProdukcji(z, s = null) {
     dodaj("kaszerowanie", "Kaszerowanie");
     dodaj("ciecie-kanapek", "Cięcie kanapek na formatki");
   } else if (ciecieArkusza) dodaj("ciecie-arkusza", "Cięcie arkuszy na formatki");
+  // Kaszerowanie przed uszlachetnieniami (ustalone 10.12.2026): z cyfrą kaszerujemy formatki, potem druk na kanapce.
+  // Przy kaszerowaniu technika ma stronę kanapki: A (papier 1), B (papier 2) albo obie.
+  const kasz = !!T.kaszerowanie?.on;
+  const str = (t) => (kasz ? ` — ${t?.strona === "B" ? "strona B" : t?.strona === "AB" ? "obie strony" : "strona A"}` : "");
+  if (kasz && !kanapki) dodaj("kaszerowanie", "Kaszerowanie");
   if (T.cyfra?.on) dodaj("cyfra", `Druk cyfrowy ${T.cyfra.kolor || ""}`.trim());
-  if (T.sito?.on) dodaj("sito", "Sitodruk");
-  if (T.letterpress?.on) dodaj("letterpress", "Letterpress");
-  if (T.tloczenie?.on) dodaj("tloczenie", "Tłoczenie");
-  if (T.kaszerowanie?.on && !kanapki) dodaj("kaszerowanie", "Kaszerowanie");
+  if (T.sito?.on) dodaj("sito", `Sitodruk${str(T.sito)}`);
+  if (T.letterpress?.on) dodaj("letterpress", `Letterpress${str(T.letterpress)}`);
+  if (T.tloczenie?.on) dodaj("tloczenie", `Tłoczenie${str(T.tloczenie)}`);
   for (const [k, nazwa] of WYKONCZENIE) if (T[k]?.on) dodaj(k, nazwa);
   if (!s?.formatka?.netto) dodaj("ciecie-uzytkow", "Cięcie na użytki");
   dodaj("pakowanie", z.wysylka ? "Pakowanie i wysyłka" : "Pakowanie — gotowe do odbioru");

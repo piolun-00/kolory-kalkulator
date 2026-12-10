@@ -34,14 +34,17 @@ export function wycena(z, s, C) {
   // — wyłączony, gdy wzory różni tylko druk cyfrowy, a np. tłoczenie logo jest wspólne. Przy 1 wzorze = arkusz 1:1.
   const xW = (t) => (t?.naWzor === false ? 1 : wzory);
   const wz = (n) => `${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "wzory" : "wzorów"}`;
-  const grubosc = ((z.papier.mikrony || 0) / 1000) * (kasz ? 2 : 1); // C23 = Papier!K9, ×2 przy kaszerowaniu
+  // C23 = Papier!K9; przy kaszerowaniu suma grubości obu papierów (arkusz: ×2, gdy papiery jednakowe)
+  const grubosc = ((z.papier.mikrony || 0) + (kasz ? z.papier2?.mikrony || z.papier.mikrony || 0 : 0)) / 1000;
   const L = [];
   // opisy po polsku: przecinek dziesiętny
   const add = (id, label, kwota, opis = "") => { if (kwota) L.push({ id, label, kwota: r2(kwota), opis: opis.replace(/(\d)\.(\d)/g, "$1,$2") }); };
 
-  // Papier (Papier!H9): cena B1 × arkusze; przy kaszerowaniu (papier 1 + papier 2) × arkusze jednej warstwy
+  // Papier (Papier!H9): cena arkusza × arkusze. Przy kaszerowaniu papier 2 ma własną liczbę arkuszy (własny format i zwyżka),
+  // a gdy format jak papier 1 — tyle samo arkuszy co papier 1 (jak w arkuszu).
   const c1 = cenaArkusza(z.papier, C), c2 = kasz ? cenaArkusza(z.papier2, C) : 0;
-  add("papier", "Papier", (c1 + c2) * s.arkuszy, `${s.arkuszy} ark. × ${r2(c1)} zł${kasz ? ` + papier 2 × ${r2(c2)} zł` : ""}`);
+  const ark2 = kasz ? s.papier2?.arkuszy ?? s.arkuszy : 0;
+  add("papier", "Papier", c1 * s.arkuszy + c2 * ark2, `${s.arkuszy} ark. × ${r2(c1)} zł${kasz ? ` + papier 2: ${ark2} ark. × ${r2(c2)} zł` : ""}`);
 
   // Druk cyfrowy (C32–C33): przelot wg progu, minimalka 30 zł
   if (T.cyfra?.on) {
@@ -94,12 +97,14 @@ export function wycena(z, s, C) {
     // Z kaszerowaniem bez cyfry dochodzi trzeci poziom: kanapka → formatki (stos w podwójnej grubości).
     const K = C.ciecie, c = s.ciecia || { arkusz: 0, formatka: 0, stosyArkusz: 1, stosyFormatka: 1 };
     const naStos = K.tryb !== "arkusz";
-    const r1 = naStos ? c.stosyArkusz : s.arkuszy * (kasz ? 2 : 1), r2_ = naStos ? c.stosyFormatka : formatek;
+    // Arkusz papieru 1 i papieru 2 tniemy osobno (każdy w swoim układzie i swoich stosach)
+    const r1 = naStos ? c.stosyArkusz1 ?? c.stosyArkusz : s.arkuszy, r2_ = naStos ? c.stosyFormatka : formatek;
+    const rb = kasz ? (naStos ? c.stosyArkusz2 || 0 : ark2) : 0;
     const rk = naStos ? c.stosyKanapka || 0 : s.kanapki?.zArkuszy || 0;
-    const linii = c.arkusz * r1 + (c.kanapka || 0) * rk + c.formatka * r2_;
+    const linii = c.arkusz * r1 + (c.arkusz2 || 0) * rb + (c.kanapka || 0) * rk + c.formatka * r2_;
     const jedn = naStos ? "stos." : "szt.";
     add("ciecie", "Cięcie", Math.max(K.minimalka, linii * K.stawkaLinia),
-      `${c.arkusz} linii × ${r1} ${jedn}${c.kanapka ? ` + ${c.kanapka} linii × ${rk} ${jedn} (kanapki)` : ""} + ${c.formatka} linii × ${r2_} ${jedn} = ${linii} × ${K.stawkaLinia} zł, min. ${K.minimalka} zł`);
+      `${c.arkusz} linii × ${r1} ${jedn}${rb ? ` + papier 2: ${c.arkusz2 || 0} linii × ${rb} ${jedn}` : ""}${c.kanapka ? ` + ${c.kanapka} linii × ${rk} ${jedn} (kanapki)` : ""} + ${c.formatka} linii × ${r2_} ${jedn} = ${linii} × ${K.stawkaLinia} zł, min. ${K.minimalka} zł`);
   }
   if (T.foliowanie?.on) { const dwu = T.foliowanie.strony === 2; add("foliowanie", `Foliowanie ${dwu ? "dwustronne" : "jednostronne"}`, W.foliowanieUst + formatekWszystkie * W.foliowanieArk * (dwu ? 2 : 1), `${formatekWszystkie} formatek`); }
   // Kaszerowanie (Kalkulator!C61): stała cena za kanapkę, niezależnie od formatu (potwierdzone przez Radka 2.12.2026).

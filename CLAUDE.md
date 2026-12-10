@@ -13,7 +13,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
     Kaszerowanie BEZ cyfry (notatka Radka „KASZEROWANIE – BŁĄD”): B1 → arkusze do kaszerowania („kanapki”, równy podział
     pola użytecznego na najmniej części ≤ B3, np. 2×2 po 345×495) → kaszerowanie → kanapka → formatki → użytki
     (`naKanapkach()`, `s.kanapki`). Z cyfrą kanapką jest formatka drukowa. Cena kaszerowania stała za kanapkę;
-    cięcie arkusza ×2 stosy (każdy papier osobno), kanapka i formatka w podwójnej grubości.
+    cięcie arkusza każdego papieru osobno (papier 2 we własnym układzie, gdy inny arkusz), kanapka i formatka w grubości obu papierów.
     Tak pracuje drukarnia: wycenia się wskazaną formatkę (np. SRA3+) z wybranym włóknem LG/SG; z tego wynika ułożenie
     na arkuszu bazowym i siatka użytków. Reguły maszyn (PX300) i stacji przy wskazanej formatce tylko ostrzegają.
     Sugestie (z regułami jako filtrem) są obok do porównania, z przyciskiem „Przyjmij jako formatkę do druku”.
@@ -103,9 +103,18 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 - Wiele wzorów: każda klisza / matryca = osobne ustawienie; na cyfrze wzory można mieszać na arkuszu (zrobione 3.12).
 - Numer zlecenia: inicjały opiekuna (MP, AKK, kolejne osoby dopisywane).
 
+## Ustalone przez Radka (10.12.2026)
+- Kaszerowanie dwóch różnych papierów: strona A = papier 1 (wierzch), strona B = papier 2 (spód); każdy papier uszlachetniany
+  jednostronnie (strona zewnętrzna). Uszlachetnienia (też tłoczenie) PO kaszerowaniu, na kanapce — przy technice wybór strony
+  A / B / obie (`t.strona`; tłoczenie i foliowanie: obie = strony 2). Z cyfrą: kaszerowanie formatek przed drukiem.
+  Papier 2 ma pełną specyfikację (`z.papier2`: gram, mikrony, zwyżka, `arkusz` {jakPapier1, format, a, b, wlokno});
+  `papierDrugi()` w cut.js liczy, ile kawałków (kanapek albo formatek) wyjdzie z arkusza papieru 2 ze zgodnym włóknem;
+  niezgodne włókno = liczymy + OSTRZEŻENIE (nie blokada). Zwyżka osobno dla papieru 2. Więcej niż 2 warstwy — nie zdarza się.
+- Wyceny robocze z wariantami (jeden zaakceptowany → zlecenie).
+
 ## Otwarte (do decyzji Radka / Kolorów)
-- Kaszerowanie dwóch różnych papierów (10.12): propozycja Strona A / Strona B — każda strona z pełną specyfikacją papieru,
-  każda technika z wyborem strony i momentu (przed / po kaszerowaniu). Czeka na potwierdzenie Radka, silnik bez zmian.
+- Kaszerowanie, obie strony sita / letterpressu („Obie”): roboczo bez mnożenia — ustawienia, matryce i klisze wpisuje się
+  łącznie. Czy liczyć ×2 przeloty i ustawienia? Kanapek do kaszerowania liczymy z papieru 1 (papier 2 z własną zwyżką może dać inną liczbę).
 - Stawka za linię cięcia (robocza 0,50 zł), wysokość stosu gilotyny (robocza 80 mm), próg włókna PX300 (135 g).
 - Licznik zleceń: roboczo jeden wspólny, numeracja ciągła — czy osobny na opiekuna, czy reset co rok?
 - Przychód w raportach: wg daty przyjęcia (domyślnie) czy zakończenia? Czy obsługa widzi przychód kolegów? Czasy etapów w godzinach roboczych?

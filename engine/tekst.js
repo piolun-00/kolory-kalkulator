@@ -40,17 +40,19 @@ function papierOpis(p) {
   return !p.gram || /\d\s*g\b/.test(n) ? n : `${n} ${p.gram} g`;
 }
 
+// Strona kanapki przy kaszerowaniu (A = papier 1, B = papier 2)
+const strona = (T, t) => (T.kaszerowanie?.on ? ` (${t?.strona === "B" ? "strona B" : t?.strona === "AB" ? "obie strony" : "strona A"})` : "");
 function drukOpis(T) {
   const d = [];
   if (T.cyfra?.on) d.push(`cyfrowy ${T.cyfra.kolor}`);
-  if (T.sito?.on) d.push(`sitodruk — ${(T.sito.rodzaj || "").toLowerCase()}`);
-  if (T.letterpress?.on) d.push(`letterpress${T.letterpress.ustawien > 1 ? `, ${T.letterpress.ustawien} kolory` : ""}`);
-  if (T.tloczenie?.on) d.push(`tłoczenie ${liczba(T.tloczenie.a)}x${liczba(T.tloczenie.b)} cm${T.tloczenie.strony > 1 ? `, ${T.tloczenie.strony} strony` : ""}`);
+  if (T.sito?.on) d.push(`sitodruk — ${(T.sito.rodzaj || "").toLowerCase()}${strona(T, T.sito)}`);
+  if (T.letterpress?.on) d.push(`letterpress${T.letterpress.ustawien > 1 ? `, ${T.letterpress.ustawien} kolory` : ""}${strona(T, T.letterpress)}`);
+  if (T.tloczenie?.on) d.push(`tłoczenie ${liczba(T.tloczenie.a)}x${liczba(T.tloczenie.b)} cm${T.kaszerowanie?.on ? strona(T, T.tloczenie) : T.tloczenie.strony > 1 ? `, ${T.tloczenie.strony} strony` : ""}`);
   return d.join(" + ") || "bez druku";
 }
 
 const WYKONCZENIE = [
-  ["kaszerowanie", "kaszerowanie"], ["foliowanie", (t) => `foliowanie ${t.strony === 2 ? "dwustronne" : "jednostronne"}`],
+  ["kaszerowanie", "kaszerowanie"], ["foliowanie", (t, T) => (T.kaszerowanie?.on ? `foliowanie${strona(T, t)}` : `foliowanie ${t.strony === 2 ? "dwustronne" : "jednostronne"}`)],
   ["sztancowanie", "sztancowanie"], ["bigowanie", (t) => `bigowanie (${t.big} ${t.big === 1 ? "biga" : "bigi"})`],
   ["barwienie", "barwienie krawędzi"], ["rozkowanie", "rożkowanie"], ["laser", "cięcie laserem"], ["ploter", "nacinanie ploterem"],
   ["oczkowanie", "oczkowanie"], ["blona", "podklejanie błony"], ["szycie", "szycie drutem"], ["nfc", "tag NFC"],
@@ -78,7 +80,7 @@ export function tekstWyceny(z, opcje = {}) {
   const p1 = papierOpis(z.papier), p2 = T.kaszerowanie?.on ? papierOpis(z.papier2) : "";
   linie.push(`Papier: ${p1}${T.kaszerowanie?.on ? ` + ${p2 || "papier 2"} (kaszerowane)` : ""}`);
   linie.push(`Druk: ${drukOpis(T)}`);
-  const intro = WYKONCZENIE.filter(([k]) => T[k]?.on).map(([k, l]) => (typeof l === "function" ? l(T[k]) : l));
+  const intro = WYKONCZENIE.filter(([k]) => T[k]?.on).map(([k, l]) => (typeof l === "function" ? l(T[k], T) : l));
   if (intro.length) { const t = intro.join(", "); linie.push(`Introligatorka: ${t[0].toUpperCase()}${t.slice(1)}`); }
   if (z.uwagiKlient?.trim()) linie.push(`Uwagi: ${z.uwagiKlient.trim()}`);
   if (opcje.cena) linie.push(`Cena: ${kwota(opcje.cena.netto)} zł netto (${kwota(opcje.cena.sztNetto)} zł/szt.)`);

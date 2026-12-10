@@ -58,6 +58,41 @@ export function cyfraPrzyjmie(fw, fh, grain, gram, m, pozwolBypass = false) {
 }
 
 // Mieści się w stacji o maks. formacie A × B (bez względu na włókno, w dowolnej orientacji).
+// Arkusz kupowany: { a, b, wlokno } → wymiary i oś włókna (x = wzdłuż szerokości a)
+export const arkuszZ = (A) => ({ w: A.a, h: A.b, grain: A.wlokno === "dlugie" ? (A.b >= A.a ? "y" : "x") : (A.b >= A.a ? "x" : "y") });
+
+// ===== Kaszerowanie dwóch różnych papierów (ustalone z Radkiem 10.12.2026) =====
+// Strona A = papier 1 (wierzch, z niego liczymy układ), strona B = papier 2 (spód). Uszlachetnienia — po kaszerowaniu, na kanapce.
+// Papier 2 może mieć własny format zakupu, włókno, gramaturę, grubość i zwyżkę. Kawałek do sklejenia (kanapka B3 albo — z cyfrą —
+// formatka) musi wyjść z arkusza papieru 2 w tym samym wymiarze i z włóknem w tym samym kierunku co na papierze 1: dwie warstwy
+// sklejone w poprzek włókien pracują jak bimetal i kanapka się wygina. Gdy zgodne włókno jest niemożliwe — liczymy mimo to
+// i ostrzegamy (decyzja Radka: ostrzeżenie, nie blokada).
+export function papierDrugi(z, M, arkusz1, kawalek, potrzeba, arkuszyNetto1) {
+  const P2 = z.papier2 || {};
+  const zwyzka = Number.isFinite(P2.zwyzka) ? P2.zwyzka : z.zwyzkaArkuszy || 0;
+  const g1 = (z.papier.mikrony || 300) / 1000, g2 = (P2.mikrony || z.papier.mikrony || 300) / 1000;
+  const wys = M.gilotyna.wysokoscStosu || 80;
+  if (!P2.arkusz || P2.arkusz.jakPapier1 !== false) {
+    const arkuszy = arkuszyNetto1 + zwyzka;
+    return { jakPapier1: true, arkusz: { w: arkusz1.w, h: arkusz1.h, grain: arkusz1.grain }, naArkusz: null, potrzeba, arkuszy, zwyzka,
+      ciec: null, stosy: Math.max(1, Math.ceil((arkuszy * g2) / wys)), grubosc: g2, wloknoZgodne: true, ostrzezenie: null };
+  }
+  const A2 = arkuszZ(P2.arkusz);
+  const ob = M.gilotyna.obciecieArkusza;
+  const W = A2.w - 2 * ob, H = A2.h - 2 * ob;
+  // kawalek.grain = oś włókna kawałka na papierze 1 (x = wzdłuż jego szerokości)
+  const prosto = { w: kawalek.w, h: kawalek.h, rot: false }, obrot = { w: kawalek.h, h: kawalek.w, rot: true };
+  const zgodne = [kawalek.grain === A2.grain && prosto, flip(kawalek.grain) === A2.grain && obrot].filter(Boolean);
+  let g = gilotyna(W, H, zgodne), wloknoZgodne = true;
+  if (!g.count) { g = gilotyna(W, H, [prosto, obrot]); wloknoZgodne = false; }
+  if (!g.count) return { jakPapier1: false, arkusz: A2, naArkusz: 0, potrzeba, arkuszy: 0, zwyzka, ciec: 0, stosy: 0, grubosc: g2, wloknoZgodne,
+    ostrzezenie: `Papier 2: ${kawalek.opis} ${kawalek.w} × ${kawalek.h} mm nie mieści się na arkuszu ${A2.w} × ${A2.h} mm.` };
+  const arkuszy = Math.ceil(potrzeba / g.count) + zwyzka;
+  return { jakPapier1: false, arkusz: A2, naArkusz: g.count, potrzeba, arkuszy, zwyzka, uklad: g.placements,
+    ciec: g.ciec + 4, stosy: Math.max(1, Math.ceil((arkuszy * g2) / wys)), grubosc: g2, wloknoZgodne,
+    ostrzezenie: wloknoZgodne ? null : `Papier 2: włókno w poprzek względem papieru 1 — z arkusza ${A2.w} × ${A2.h} mm nie da się wyciąć ${kawalek.opis} ${kawalek.w} × ${kawalek.h} mm ze zgodnym włóknem. Kanapka może się wyginać.` };
+}
+
 export const miesciSie = (w, h, s) => !s || !s.maxA || ((w <= s.maxA + EPS && h <= s.maxB + EPS) || (h <= s.maxA + EPS && w <= s.maxB + EPS));
 
 // ===== Kaszerowanie: arkusz kaszerowany („kanapka”) =====
@@ -177,7 +212,7 @@ export function gilotyna(W, H, pieces) {
 export function planuj(z, M, gapDomyslny = 3) {
   // Rozcinka i margines ustawiane w zleceniu (domyślnie 3 i 7 mm); brak w zleceniu → wartości maszyn
   const gap = Number.isFinite(z.rozcinka) ? z.rozcinka : gapDomyslny;
-  const arkusz = { w: z.arkusz.a, h: z.arkusz.b, grain: z.arkusz.wlokno === "dlugie" ? (z.arkusz.b >= z.arkusz.a ? "y" : "x") : (z.arkusz.b >= z.arkusz.a ? "x" : "y") };
+  const arkusz = arkuszZ(z.arkusz);
   const ob = M.gilotyna.obciecieArkusza;
   const uzW = arkusz.w - 2 * ob, uzH = arkusz.h - 2 * ob; // pole użyteczne arkusza po obcięciu krawędzi
   const T = z.technologie;
@@ -317,27 +352,41 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
   const cieciaFormatka = k.netto ? 0 : naPrzerwe * (k.nx - 1) + naPrzerwe * (k.ny - 1) + ((k.margin ?? 7) > 0 ? 4 : 0);
   // Stosy: ile razy trzeba powtórzyć każde cięcie, bo cały nakład nie mieści się pod nożem naraz.
   // Przy kaszerowaniu arkusz bazowy tniemy dla każdego papieru osobno (×2 stosy), a kanapkę / formatkę — w podwójnej grubości.
+  // Papier 2 (kaszerowanie) liczony osobno: własny arkusz, włókno, grubość i zwyżka (papierDrugi).
   const grub = (z.papier.mikrony || 300) / 1000;
-  const kasz = z.technologie.kaszerowanie?.on ? 2 : 1;
+  const kasz = !!z.technologie.kaszerowanie?.on;
   const wys = M.gilotyna.wysokoscStosu || 80;
-  const stosyArkusz = kasz * Math.max(1, Math.ceil((arkuszy * grub) / wys));
-  const stosyFormatka = Math.max(1, Math.ceil((formatek * grub * kasz) / wys));
   const K = g.kanapki;
   const kanapki = K ? { ...K, zArkuszy: arkuszy * K.naArkusz } : null;
-  const stosyKanapka = K ? Math.max(1, Math.ceil((kanapki.zArkuszy * grub * kasz) / wys)) : 0;
+  let p2 = null;
+  if (kasz) {
+    // Kawałek do sklejenia: kanapka (bez cyfry) albo formatka drukowa (z cyfrą); oś włókna kawałka jak na papierze 1
+    const rotF = g.placements.filter((p) => p.rot).length > g.placements.length / 2;
+    const kaw = K ? { w: K.w, h: K.h, grain: arkusz.grain, opis: "kanapki" } : { w: k.fw, h: k.fh, grain: rotF ? flip(arkusz.grain) : arkusz.grain, opis: "formatki" };
+    const potrzeba = K ? Math.ceil(formatekPotrzeba / K.formatekNaKanapce) : formatekPotrzeba;
+    p2 = papierDrugi(z, M, arkusz, kaw, potrzeba, arkuszyNetto);
+  }
+  const grubKan = grub + (p2 ? p2.grubosc : 0);   // kanapka / formatka kaszerowana = suma grubości obu papierów
+  const stosyArkusz1 = Math.max(1, Math.ceil((arkuszy * grub) / wys));
+  const stosyArkusz = stosyArkusz1 + (p2 ? p2.stosy : 0);
+  const stosyFormatka = Math.max(1, Math.ceil((formatek * grubKan) / wys));
+  const stosyKanapka = K ? Math.max(1, Math.ceil((kanapki.zArkuszy * grubKan) / wys)) : 0;
   return {
     id: `${k.fw}x${k.fh}-${k.nx}x${k.ny}${k.urot ? "r" : ""}${k.standard ? "-std" : ""}${K ? `-k${K.n}x${K.m}` : ""}`,
     formatka: { w: k.fw, h: k.fh, nx: k.nx, ny: k.ny, uw: k.uw, uh: k.uh, uzytkow: upf, standard: k.standard, netto: !!k.netto, gap: k.gap ?? 3, margin: k.margin ?? 0 },
     cyfra: cyfraInfo,
     uklad: g.placements,
     kanapki,
+    papier2: p2,
     formatek: { naArkusz, potrzeba: formatekPotrzeba, zArkuszy: formatek },
     arkuszy, arkuszyNetto, zwyzka,
     uzytkiNaArkusz,
     wydrukowane: formatek * upf,
     wzory: rw,
     wykorzystanie,
-    ciecia: { arkusz: cieciaArkusz, kanapka: K ? K.ciec : 0, formatka: cieciaFormatka, stosyArkusz, stosyKanapka, stosyFormatka },
+    // arkusz2 = linie cięcia arkusza papieru 2 (ten sam układ co papier 1, gdy format jak papier 1)
+    ciecia: { arkusz: cieciaArkusz, arkusz2: p2 ? p2.ciec ?? cieciaArkusz : 0, kanapka: K ? K.ciec : 0, formatka: cieciaFormatka,
+      stosyArkusz, stosyArkusz1, stosyArkusz2: p2 ? p2.stosy : 0, stosyKanapka, stosyFormatka },
   };
 }
 
@@ -397,7 +446,8 @@ export function wariantFormatki(z, M, plan, f) {
   const cInfo = maCyfre ? (() => { const a = cyfraPrzyjmie(fw, fh, g, 0, M.cyfra, true); return a.ok ? a : null; })() : null;
   const k = { uw: o.uw, uh: o.uh, urot: o.urot, nx, ny, fw, fh, standard: false, wybrana: true, gap, margin };
   const m = metryki(z, M, arkusz, k, placement, cInfo);
-  if (toSamo) m.ciecia.arkusz = 0;
+  if (toSamo) { m.ciecia.arkusz = 0; if (m.papier2?.jakPapier1) m.ciecia.arkusz2 = 0; }
+  if (m.papier2?.ostrzezenie) ostrz.push(m.papier2.ostrzezenie);
   m.id = "wybrana"; m.wybrana = true; m.ostrzezenia = ostrz;
   m.formatka.wlokno = osDlugiego(fw, fh) && g !== osDlugiego(fw, fh) ? "krotkie" : "dlugie";
   return m;

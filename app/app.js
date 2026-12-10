@@ -52,7 +52,9 @@ export const zlecenieDomyslne = () => ({
   wzoryRozne: false, wzoryLista: [],   // różne nakłady na wzór (notatka „Jeden wzór – różne nakłady”)
   arkusz: { format: "b1", a: 700, b: 1000, wlokno: "dlugie" },
   papier: { nazwa: "", gram: 350, mikrony: 405, cenaDostawcy: 9.54, cenaLicze: 0 },
-  papier2: { nazwa: "", cenaDostawcy: 0, cenaLicze: 0 },
+  // Papier 2 (kaszerowanie, strona B): pełna specyfikacja; gram / grubość 0 = jak papier 1, zwyżka null = jak papier 1
+  papier2: { nazwa: "", gram: 0, mikrony: 0, cenaDostawcy: 0, cenaLicze: 0, zwyzka: null,
+    arkusz: { jakPapier1: true, format: "b1", a: 700, b: 1000, wlokno: "dlugie" } },
   pozwolBypass: false,
   wysylka: false,
   rozcinka: WYCINKA,   // odstęp między użytkami (spady + rzaz), mm
@@ -152,6 +154,14 @@ function Group({ id, title, etap, summary, open, toggle, children }) {
     ${open && html`<div class="group__body">${children}</div>`}
   </section>`;
 }
+// Strona kanapki przy kaszerowaniu: A (papier 1), B (papier 2) albo obie. Tłoczenie i foliowanie: obie = 2 strony w wycenie.
+function Strona({ t, set }) {
+  const v = t.strona || "A";
+  const ilosc = "strony" in t;
+  return html`<${Seg} label="Strona kanapki" value=${v} options=${[["A", "A (papier 1)"], ["B", "B (papier 2)"], ["AB", "Obie"]]}
+    onChange=${(n) => set({ ...t, strona: n, ...(ilosc ? { strony: n === "AB" ? 2 : 1 } : {}) })}
+    hint=${v === "AB" && !ilosc ? "DO DECYZJI: obie strony to dwa przebiegi — na razie wpisz ustawienia, matryce i klisze łącznie dla obu stron." : ""} />`;
+}
 // Podblok w etapie: wyraźnie oddzielona część (np. arkusz drukowy / arkusz kupowany)
 function Podblok({ litera, tytul, opis, children }) {
   return html`<div class="podblok"><div class="podblok__head">${litera && html`<span class="podblok__lit">${litera}</span>`}<b>${tytul}</b>${opis && html`<span>${opis}</span>`}</div>${children}</div>`;
@@ -169,10 +179,11 @@ function Tech({ label, t, set, note, children }) {
 const etykietaPapieru = (p) => `${p.nazwa} · ${Math.min(p.a, p.b)}×${Math.max(p.a, p.b)} ${p.wlokno === "dlugie" ? "LG" : "SG"}`;
 function wstawPapier(x, klucz, p, zachowajLicze = false) {
   x[klucz] = { ...x[klucz], id: p.id, nazwa: p.nazwa, gram: p.gram, mikrony: p.mikrony, cenaDostawcy: p.cenaDostawcy, cenaLicze: zachowajLicze ? x[klucz].cenaLicze : 0 };
-  if (klucz === "papier") {
-    const f = PAPIER_FORMATY.find((q) => (q.a === p.a && q.b === p.b) || (q.a === p.b && q.b === p.a));
-    x.arkusz = { ...x.arkusz, format: f && f.id !== "inny" ? f.id : "inny", a: p.a, b: p.b, wlokno: p.wlokno };
-  }
+  const f = PAPIER_FORMATY.find((q) => (q.a === p.a && q.b === p.b) || (q.a === p.b && q.b === p.a));
+  const ark = { format: f && f.id !== "inny" ? f.id : "inny", a: p.a, b: p.b, wlokno: p.wlokno };
+  if (klucz === "papier") x.arkusz = { ...x.arkusz, ...ark };
+  // Papier 2 z kartoteki: własny format i włókno; „jak papier 1”, gdy arkusz ten sam
+  if (klucz === "papier2") x.papier2.arkusz = { ...ark, jakPapier1: p.a === x.arkusz.a && p.b === x.arkusz.b && p.wlokno === x.arkusz.wlokno };
 }
 function PapierPicker({ label, db, value, onText, onPick }) {
   const [t, setT] = useState(value?.nazwa || "");
@@ -352,24 +363,53 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
       ${T.cyfra.on && z.papier.gram > M.cyfra.gramMaxSzuflady && z.papier.gram <= M.cyfra.gramMax && html`<p class="f__hint">Powyżej ${M.cyfra.gramMaxSzuflady} g tylko bypass lub podajnik OHCF${z.papier.gram > M.cyfra.gramMaxDupleks ? `; powyżej ${M.cyfra.gramMaxDupleks} g dupleks ręczny` : ""}.</p>`}
       ${T.cyfra.on && z.papier.gram > M.cyfra.gramMax && html`<p class="f__warn">${M.cyfra.nazwa} przyjmuje maks. ${M.cyfra.gramMax} g.</p>`}
     </${Podblok}>
-    <${Podblok} litera="C" tytul="Kaszerowanie" opis="drugi papier sklejony z pierwszym">
+    <${Podblok} litera="C" tytul="Kaszerowanie" opis=${T.kaszerowanie.on ? `strona A = papier z części B · strona B = papier 2` : "drugi papier sklejony z pierwszym"}>
       <${Tech} label="Kaszerowanie" note=${`maks. ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB} (B3)`} t=${T.kaszerowanie} set=${setT("kaszerowanie")} />
       ${T.kaszerowanie.on && html`
-        <${PapierPicker} label="Papier 2" db=${db} value=${z.papier2} onText=${(v) => up((x) => { x.papier2.nazwa = v; x.papier2.id = null; })} onPick=${(p) => up((x) => wstawPapier(x, "papier2", p))} />
+        <p class="f__hint">Kanapka ma dwie strony zewnętrzne: <b>A</b> — papier z części B (wierzch) i <b>B</b> — papier 2 (spód). Każdy papier uszlachetniamy tylko z jednej, zewnętrznej strony, po kaszerowaniu — stronę wybierasz przy każdej technice w Etapie 3.</p>
+        <${PapierPicker} label="Papier 2 — strona B" db=${db} value=${z.papier2} onText=${(v) => up((x) => { x.papier2.nazwa = v; x.papier2.id = null; })} onPick=${(p) => up((x) => wstawPapier(x, "papier2", p))} />
+        ${kart2 ? html`
+          <div class="ro">
+            <div><span>Format</span><b>${Math.min(kart2.a, kart2.b)} × ${Math.max(kart2.a, kart2.b)}</b></div>
+            <div><span>Włókno</span><b>${kart2.wlokno === "dlugie" ? "długie (LG)" : "krótkie (SG)"}</b></div>
+            <div><span>Gramatura</span><b>${kart2.gram} g</b></div>
+            <div><span>Grubość</span><b>${grub(kart2.mikrony)}</b></div>
+            <div><span>Cena dostawcy</span><b>${zl(kart2.cenaDostawcy)}</b></div>
+            <div><span>Z marżą ${pct(C.marzaPapier)}</span><b>${zl(kart2.cenaDostawcy * (1 + C.marzaPapier))}</b></div>
+          </div>
+          <p class="f__hint">${z.papier2.arkusz?.jakPapier1 ? "Ten sam arkusz co papier 1 — tniemy w tym samym układzie. " : "Inny arkusz niż papier 1 — kalkulator liczy, ile kawałków do kaszerowania wyjdzie z arkusza papieru 2. "}<button class="link" onClick=${() => edytujWKartotece(kart2.id)}>Zmień w kartotece</button></p>`
+        : html`
+          <${Seg} label="Arkusz papieru 2" value=${z.papier2.arkusz?.jakPapier1 === false ? "inny" : "jak1"} onChange=${(v) => up((x) => { x.papier2.arkusz = { ...(x.papier2.arkusz || {}), jakPapier1: v === "jak1" }; if (v === "inny" && !x.papier2.arkusz.a) Object.assign(x.papier2.arkusz, { format: x.arkusz.format, a: x.arkusz.a, b: x.arkusz.b, wlokno: x.arkusz.wlokno }); })}
+            options=${[["jak1", "Jak papier 1"], ["inny", "Inny format / włókno"]]}
+            hint=${z.papier2.arkusz?.jakPapier1 === false ? "Kawałki do kaszerowania wycinamy z arkusza papieru 2 tak, żeby włókno szło w tym samym kierunku co w papierze 1 — inaczej kanapka się wygina." : `Ten sam arkusz co papier 1 (${z.arkusz.a} × ${z.arkusz.b}, ${z.arkusz.wlokno === "dlugie" ? "LG" : "SG"}) — tniemy w tym samym układzie.`} />
+          ${z.papier2.arkusz?.jakPapier1 === false && html`
+            <${Sel} label="Format" value=${z.papier2.arkusz.format} options=${PAPIER_FORMATY.map((f) => [f.id, f.nazwa])}
+              onChange=${(v) => up((x) => { const f = PAPIER_FORMATY.find((p) => p.id === v); x.papier2.arkusz.format = v; if (v !== "inny") { x.papier2.arkusz.a = f.a; x.papier2.arkusz.b = f.b; } })} />
+            ${z.papier2.arkusz.format === "inny" && html`<div class="grid2">
+              <${Num} label="Bok A" unit="mm" value=${z.papier2.arkusz.a} onChange=${(v) => up((x) => { x.papier2.arkusz.a = v; })} />
+              <${Num} label="Bok B" unit="mm" value=${z.papier2.arkusz.b} onChange=${(v) => up((x) => { x.papier2.arkusz.b = v; })} />
+            </div>`}
+            <${Seg} label="Włókno" value=${z.papier2.arkusz.wlokno} onChange=${(v) => up((x) => { x.papier2.arkusz.wlokno = v; })} options=${[["dlugie", "Długie (LG)"], ["krotkie", "Krótkie (SG)"]]} />`}
+          <div class="grid2">
+            <${Num} label="Gramatura" unit="g" value=${z.papier2.gram || z.papier.gram} onChange=${(v) => up((x) => { x.papier2.gram = v; })} />
+            <${Grubosc} value=${z.papier2.mikrony || z.papier.mikrony} onChange=${(v) => up((x) => { x.papier2.mikrony = v; })} />
+          </div>
+          <${Num} label="Cena dostawcy / ark." unit="zł" value=${z.papier2.cenaDostawcy} onChange=${(v) => up((x) => { x.papier2.cenaDostawcy = v; })} />`}
         <div class="grid2">
-          ${kart2 ? html`<div class="ro is--one"><div><span>Cena dostawcy (kartoteka)</span><b>${zl(kart2.cenaDostawcy)}</b></div></div>`
-            : html`<${Num} label="Cena dostawcy / ark." unit="zł" value=${z.papier2.cenaDostawcy} onChange=${(v) => up((x) => { x.papier2.cenaDostawcy = v; })} />`}
-          <${Num} label="Liczę po" unit="zł" value=${z.papier2.cenaLicze} onChange=${(v) => up((x) => { x.papier2.cenaLicze = v; })} />
+          <${Num} label="Zwyżka papieru 2" unit="ark." value=${z.papier2.zwyzka ?? z.zwyzkaArkuszy} onChange=${(v) => up((x) => { x.papier2.zwyzka = Math.round(v); })} />
+          <${Num} label="Liczę po" unit="zł" value=${z.papier2.cenaLicze} onChange=${(v) => up((x) => { x.papier2.cenaLicze = v; })} hint="0 = cena z marżą" />
         </div>`}
     </${Podblok}>
     </${Group}>
 
     <${Group} id="uszl" etap="3" title="Uszlachetnienia" open=${open.uszl} toggle=${tg("uszl")} summary=${druk}>
+      ${T.kaszerowanie.on && html`<p class="f__hint">Kaszerowane: uszlachetniamy po kaszerowaniu, na kanapce. Przy każdej technice wybierz stronę — <b>A</b> (${z.papier.nazwa || "papier 1"}) albo <b>B</b> (${z.papier2.nazwa || "papier 2"}).${T.cyfra.on ? " Druk cyfrowy: pierwsza cyfra = strona A, druga = strona B." : ""}</p>`}
       <${Tech} label="Druk cyfrowy" note=${M.cyfra.nazwa} t=${T.cyfra} set=${setT("cyfra")}>
         <${Sel} label="Kolorystyka" value=${T.cyfra.kolor} options=${Object.keys(C.cyfra.kolory).map((k) => [k, k])} onChange=${(v) => setT("cyfra")({ ...T.cyfra, kolor: v })} />
         <${Check} label=${`Dopuść bypass (arkusz do ${M.cyfra.dlugoscMaxBypass} mm, wolniej, ręcznie)`} checked=${z.pozwolBypass} onChange=${(v) => up((x) => { x.pozwolBypass = v; })} />
       </${Tech}>
       <${Tech} label="Sitodruk" note=${T.cyfra.on ? "na formatce z cyfry" : "formatki 1–4 użytki"} t=${T.sito} set=${setT("sito")}>
+        ${T.kaszerowanie.on && html`<${Strona} t=${T.sito} set=${setT("sito")} />`}
         <${Sel} label="Rodzaj druku" value=${T.sito.rodzaj} options=${Object.keys(C.sito.przeloty).map((k) => [k, `${k} — ${fmtZl.format(C.sito.przeloty[k])} zł`])} onChange=${(v) => setT("sito")({ ...T.sito, rodzaj: v })} />
         <div class="grid3">
           <${Num} label="Ustawienia" value=${T.sito.ustawien} min=${1} onChange=${(v) => setT("sito")({ ...T.sito, ustawien: v })} />
@@ -386,8 +426,9 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
         <div class="grid3">
           <${Num} label="Matryce" value=${T.tloczenie.matryc} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, matryc: v })} />
           <${Num} label="Montaż" value=${T.tloczenie.montaz} min=${1} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, montaz: Math.min(M.tloczenie.montazMax, Math.max(1, Math.round(v))) })} />
-          <${Num} label="Strony" value=${T.tloczenie.strony} min=${1} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, strony: v })} />
+          ${!T.kaszerowanie.on && html`<${Num} label="Strony" value=${T.tloczenie.strony} min=${1} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, strony: v })} />`}
         </div>
+        ${T.kaszerowanie.on && html`<${Strona} t=${T.tloczenie} set=${setT("tloczenie")} />`}
         <${NaWzor} z=${z} t=${T.tloczenie} set=${setT("tloczenie")} co="matryce i ustawienia" />
         <${Check} label="Element tłoczony na spad" checked=${T.tloczenie.naSpad} onChange=${(v) => setT("tloczenie")({ ...T.tloczenie, naSpad: v })} />
         ${T.tloczenie.naSpad && html`<p class="f__hint">Tłoczymy na formatce z zapasem, dopiero potem gilotyna — patrz karta cięcia.</p>`}
@@ -398,6 +439,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
           <${Num} label="Ustawienia" value=${T.letterpress.ustawien} min=${1} onChange=${(v) => setT("letterpress")({ ...T.letterpress, ustawien: v })} />
           <${Num} label="Klisze A5" value=${T.letterpress.klisz} onChange=${(v) => setT("letterpress")({ ...T.letterpress, klisz: v })} />
         </div>
+        ${T.kaszerowanie.on && html`<${Strona} t=${T.letterpress} set=${setT("letterpress")} />`}
         <${NaWzor} z=${z} t=${T.letterpress} set=${setT("letterpress")} co="matryce, klisze i ustawienia" />
         <${Check} label="Mieszanie farby (100 zł)" checked=${T.letterpress.farba} onChange=${(v) => setT("letterpress")({ ...T.letterpress, farba: v })} />
       </${Tech}>
@@ -405,7 +447,8 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
         <${Sel} label="Montaż na formatce" value=${String(z.montaz || 0)} onChange=${(v) => up((x) => { x.montaz = +v; })}
           options=${[["0", "Dobierz najtaniej (1–4)"], ["1", "Jedynki"], ["2", "Dwójki"], ["3", "Trójki"], ["4", "Czwórki"]]} />`}
       <${Tech} label="Foliowanie" t=${T.foliowanie} set=${setT("foliowanie")}>
-        <${Seg} value=${T.foliowanie.strony} options=${[[1, "Jednostronne"], [2, "Dwustronne"]]} onChange=${(v) => setT("foliowanie")({ ...T.foliowanie, strony: v })} />
+        ${T.kaszerowanie.on ? html`<${Strona} t=${T.foliowanie} set=${setT("foliowanie")} />`
+          : html`<${Seg} value=${T.foliowanie.strony} options=${[[1, "Jednostronne"], [2, "Dwustronne"]]} onChange=${(v) => setT("foliowanie")({ ...T.foliowanie, strony: v })} />`}
       </${Tech}>
       <${Tech} label="Barwienie krawędzi" t=${T.barwienie} set=${setT("barwienie")}>
         <${Num} label="Folia / farba / szt." unit="zł" value=${T.barwienie.koszt} onChange=${(v) => setT("barwienie")({ ...T.barwienie, koszt: v })} />
@@ -488,6 +531,10 @@ function FormatkaSVG({ s, grainAxis }) {
 const grainInFormatka = (plan, s) => { const p = s.uklad.find((q) => !q.rot) || s.uklad[0]; return p.rot ? (plan.arkusz.grain === "x" ? "y" : "x") : plan.arkusz.grain; };
 const bokWlokna = (w, h, axis) => (axis === "x" ? w : h);
 
+// Odmiana: 1 kanapka, 2 kanapki, 5 kanapek
+const odm = (n, j, m, d) => (n === 1 ? j : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? m : d);
+// Strona kanapki w karcie cięcia (kaszerowanie: A = papier 1, B = papier 2)
+const stronaK = (T, t) => (T.kaszerowanie?.on ? ` — ${t?.strona === "B" ? "strona B (papier 2)" : t?.strona === "AB" ? "obie strony" : "strona A (papier 1)"}` : "");
 // ===== Karta cięcia: kroki dla operatora =====
 function Karta({ z, plan, s, M }) {
   const f = s.formatka, A = plan.arkusz, T = z.technologie;
@@ -497,20 +544,27 @@ function Karta({ z, plan, s, M }) {
   kroki.push([`Arkusz ${A.w} × ${A.h} mm, włókno ∥ boku ${A.grain === "x" ? A.w : A.h} mm${bezCiecia ? " — drukujemy na całym arkuszu" : ` — obciąć krawędzie po ${M.gilotyna.obciecieArkusza} mm`}`, `${s.arkuszy} ark.`]);
   const K = s.kanapki;
   if (K) {
-    kroki.push([`Pociąć arkusz na ${K.naArkusz} ${K.naArkusz === 1 ? "arkusz" : "arkusze"} do kaszerowania ${mm(K.w)} × ${mm(K.h)} mm (${K.n} × ${K.m}) — papier 1 i papier 2 osobno`, `${s.ciecia.arkusz} cięć / stos`]);
+    const P2 = s.papier2;
+    kroki.push([`Pociąć arkusz na ${K.naArkusz} ${K.naArkusz === 1 ? "arkusz" : "arkusze"} do kaszerowania ${mm(K.w)} × ${mm(K.h)} mm (${K.n} × ${K.m}) — ${P2 && !P2.jakPapier1 ? "papier 1" : "papier 1 i papier 2 osobno"}`, `${s.ciecia.arkusz} cięć / stos`]);
+    if (P2 && !P2.jakPapier1) kroki.push([`Papier 2: arkusz ${P2.arkusz.w} × ${P2.arkusz.h} mm → ${P2.naArkusz} × ${mm(K.w)} × ${mm(K.h)} mm${P2.wloknoZgodne ? ", włókno jak w papierze 1" : " — UWAGA: włókno w poprzek"}`, `${P2.arkuszy} ark. · ${s.ciecia.arkusz2} cięć / stos`]);
     kroki.push([`Kaszerowanie: papier 1 + papier 2 → kanapki ${mm(K.w)} × ${mm(K.h)} mm`, `${K.zArkuszy} kanapek`]);
     if (!f.netto) kroki.push([`Pociąć kanapki na formatki ${mm(f.w)} × ${mm(f.h)} mm (${K.formatekNaKanapce} z kanapki); włókno ∥ boku ${mm(bokWlokna(f.w, f.h, g))} mm`, `${s.ciecia.kanapka} cięć / stos`]);
   }
   if (!K && !f.netto && !bezCiecia) kroki.push([`Pociąć na formatki ${mm(f.w)} × ${mm(f.h)} mm (${s.formatek.naArkusz} z arkusza${s.uklad.some((p) => p.rot) && s.uklad.some((p) => !p.rot) ? ", w dwóch orientacjach" : ""}); włókno ∥ boku ${mm(bokWlokna(f.w, f.h, g))} mm`, `${s.ciecia.arkusz} cięć / stos`]);
+  // Uszlachetnienia po kaszerowaniu (ustalone 10.12.2026): z cyfrą najpierw kaszerujemy formatki, potem drukujemy na kanapce
+  if (T.kaszerowanie.on && !K) {
+    const P2 = s.papier2;
+    if (P2 && !P2.jakPapier1) kroki.push([`Papier 2: arkusz ${P2.arkusz.w} × ${P2.arkusz.h} mm → ${P2.naArkusz} formatek ${mm(f.w)} × ${mm(f.h)} mm${P2.wloknoZgodne ? ", włókno jak w papierze 1" : " — UWAGA: włókno w poprzek"}`, `${P2.arkuszy} ark. · ${s.ciecia.arkusz2} cięć / stos`]);
+    kroki.push([`Kaszerowanie formatek ${mm(f.w)} × ${mm(f.h)} mm (papier 1 + papier 2)`, `${s.formatek.zArkuszy} kanapek`]);
+  }
   if (T.cyfra.on && s.cyfra) kroki.push([`${M.cyfra.nazwa}: krawędź wiodąca ${mm(s.cyfra.krawedz)} mm, przebieg ${mm(s.cyfra.dlugosc)} mm${s.cyfra.bypass ? " — bypass" : z.papier.gram > M.cyfra.gramMaxSzuflady ? " — bypass / OHCF" : ""}`, `${s.formatek.zArkuszy} przel.`]);
-  if (T.sito.on) kroki.push([`Sitodruk na formatce (${f.uzytkow} uż.), ${T.sito.rodzaj.toLowerCase()}`, `${s.formatek.zArkuszy * (T.sito.ustawien || 1)} przel.`]);
-  if (T.kaszerowanie.on && !K) kroki.push([`Kaszerowanie formatek ${mm(f.w)} × ${mm(f.h)} mm (papier 1 + papier 2)`, `${s.formatek.zArkuszy} kanapek`]);
+  if (T.sito.on) kroki.push([`Sitodruk na formatce (${f.uzytkow} uż.), ${T.sito.rodzaj.toLowerCase()}${stronaK(T, T.sito)}`, `${s.formatek.zArkuszy * (T.sito.ustawien || 1)} przel.`]);
   if (T.tloczenie.on) {
     const mt = T.tloczenie.montaz || 1;
-    if (T.tloczenie.naSpad || f.uzytkow <= M.tloczenie.montazMax) kroki.push([f.uzytkow <= M.tloczenie.montazMax ? `Tłoczenie na formatce (${f.uzytkow} uż.) — przed cięciem na netto` : `Impozycja w impozycji: dociąć formatkę na pola po ${mt} uż. z zapasem (przez środek wycinki), tłoczyć, potem cięcie na netto`, `${Math.ceil(s.wydrukowane / Math.min(mt, f.uzytkow))} uderz.`]);
-    else kroki.push([`Tłoczenie na gotowych użytkach netto (po cięciu)`, `${s.wydrukowane} uderz.`]);
+    if (T.tloczenie.naSpad || f.uzytkow <= M.tloczenie.montazMax) kroki.push([f.uzytkow <= M.tloczenie.montazMax ? `Tłoczenie na formatce (${f.uzytkow} uż.) — przed cięciem na netto${stronaK(T, T.tloczenie)}` : `Impozycja w impozycji: dociąć formatkę na pola po ${mt} uż. z zapasem (przez środek wycinki), tłoczyć${stronaK(T, T.tloczenie)}, potem cięcie na netto`, `${Math.ceil(s.wydrukowane / Math.min(mt, f.uzytkow))} uderz.`]);
+    else kroki.push([`Tłoczenie na gotowych użytkach netto (po cięciu)${stronaK(T, T.tloczenie)}`, `${s.wydrukowane} uderz.`]);
   }
-  if (T.letterpress.on) kroki.push([`Letterpress`, `${s.wydrukowane} odb.`]);
+  if (T.letterpress.on) kroki.push([`Letterpress${stronaK(T, T.letterpress)}`, `${s.wydrukowane} odb.`]);
   if (T.sztancowanie.on) kroki.push([`Sztancowanie formatek`, `${s.formatek.zArkuszy} uderz.`]);
   if (!f.netto) kroki.push([`Formatka → użytki: siatka ${f.nx} × ${f.ny}, ${f.margin > 0 ? `odciąć margines ${mm(f.margin)} mm, ` : ""}${f.gap > 0 ? `cięcie przez rozcinkę ${mm(f.gap)} mm (2 cięcia na przerwę)` : "użytki bez rozcinki — jedno cięcie na styku"}`, `${s.ciecia.formatka} cięć / stos`]);
   kroki.push([`Gotowe użytki ${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm`, `${s.wydrukowane} szt. (zamówione ${z.naklad})`]);
@@ -595,9 +649,10 @@ function Podglad({ z, up, M, C, mag, onCena }) {
         <div class="card__head"><span class="card__title">Rzut cięcia</span><span class="card__sub">arkusz → formatka → użytek</span></div>
         <div class="card__body">
           ${s.wybrana && ostrz && html`<div style="margin-bottom:16px">${ostrz}</div>`}
+          ${!s.wybrana && s.papier2?.ostrzezenie && html`<div class="warn" style="margin-bottom:16px"><span>${s.papier2.ostrzezenie}</span></div>`}
           <div class="flow">
             <figure><${ArkuszSVG} plan=${plan} s=${s} M=${M} />
-              <figcaption><span><b>Arkusz ${plan.arkusz.w} × ${plan.arkusz.h}</b> · ${s.kanapki ? `${s.kanapki.naArkusz} × kanapka ${mm(s.kanapki.w)} × ${mm(s.kanapki.h)} · ` : ""}${s.formatek.naArkusz} formatek</span><span>${s.uzytkiNaArkusz} uż. · wykorzystanie ${pct(s.wykorzystanie)}</span></figcaption></figure>
+              <figcaption><span><b>Arkusz ${plan.arkusz.w} × ${plan.arkusz.h}</b> · ${s.kanapki ? `${s.kanapki.naArkusz} × kanapka ${mm(s.kanapki.w)} × ${mm(s.kanapki.h)} · ` : ""}${s.formatek.naArkusz} formatek</span><span>${s.uzytkiNaArkusz} uż. · wykorzystanie ${pct(s.wykorzystanie)}</span>${s.papier2 && !s.papier2.jakPapier1 && s.papier2.naArkusz > 0 ? html`<span>Papier 2: ${s.papier2.arkuszy} ark. ${s.papier2.arkusz.w} × ${s.papier2.arkusz.h} · ${s.papier2.naArkusz} ${s.kanapki ? odm(s.papier2.naArkusz, "kanapka", "kanapki", "kanapek") : odm(s.papier2.naArkusz, "formatka", "formatki", "formatek")} z arkusza${s.papier2.wloknoZgodne ? "" : " · włókno w poprzek"}</span>` : ""}</figcaption></figure>
             <figure><${FormatkaSVG} s=${s} grainAxis=${g} />
               <figcaption><span><b>${s.formatka.netto ? "Użytek" : "Formatka"} ${mm(s.formatka.w)} × ${mm(s.formatka.h)}</b>${s.formatka.netto ? "" : ` · ${s.formatka.nx} × ${s.formatka.ny} uż.`}</span><span>włókno ∥ boku ${mm(bokWlokna(s.formatka.w, s.formatka.h, g))} mm</span></figcaption></figure>
           </div>
@@ -684,7 +739,9 @@ function PapierMagazyn({ z, s, mag, M, C }) {
   const kasz = z.technologie.kaszerowanie.on;
   const poz = [["papier", z.papier], ...(kasz ? [["papier2", z.papier2]] : [])].map(([k, p]) => {
     const wKartotece = p.id && db.papiery.find((q) => q.id === p.id);
-    return { k, p, wKartotece, s: wKartotece ? sprawdz(db, p.id, s.arkuszy) : null };
+    const potrzeba = k === "papier2" ? s.papier2?.arkuszy ?? s.arkuszy : s.arkuszy;
+    const A = k === "papier2" && s.papier2 && !s.papier2.jakPapier1 ? s.papier2.arkusz : { w: z.arkusz.a, h: z.arkusz.b };
+    return { k, p, wKartotece, potrzeba, format: `${A.w} × ${A.h}`, s: wKartotece ? sprawdz(db, p.id, potrzeba) : null };
   });
   const [pytaj, setPytaj] = useState(false);
   const utworz = () => {
@@ -695,20 +752,20 @@ function PapierMagazyn({ z, s, mag, M, C }) {
       etapy: etapyProdukcji(z, s), kto: KONTO?.login || "", materialy: z.materialy || "", termin: z.termin || "",
       zrodlo: wyc ? { wycenaId: wyc.id, numer: wyc.numer, wariant: wariant?.nazwa || "", wariantow: wyc.warianty.length } : null,
       snapshot: { z: JSON.parse(JSON.stringify(z)), M: JSON.parse(JSON.stringify(M)), C: JSON.parse(JSON.stringify(C)), wariant: s.id },
-      pozycje: poz.filter((x) => x.wKartotece).map((x) => ({ papierId: x.p.id, potrzeba: s.arkuszy })),
+      pozycje: poz.filter((x) => x.wKartotece).map((x) => ({ papierId: x.p.id, potrzeba: x.potrzeba })),
       wycena: { netto: s.wycena.netto, brutto: s.wycena.brutto, naklad: z.naklad, uzytek: z.uzytek, formatka: { w: s.formatka.w, h: s.formatka.h, uzytkow: s.formatka.uzytkow }, arkuszy: s.arkuszy, formatek: s.formatek.zArkuszy },
     });
     setDb(r.db); setPytaj(false); akceptuj?.(r.id, r.numer); otworzZlecenie(r.id);
   };
   return html`<div class="card">
-    <div class="card__head"><span class="card__title">Papier i magazyn</span><span class="card__sub">potrzeba ${s.arkuszy} ark. ${z.arkusz.a} × ${z.arkusz.b}${kasz ? " × 2 warstwy" : ""}</span></div>
+    <div class="card__head"><span class="card__title">Papier i magazyn</span><span class="card__sub">${poz.map((x) => `${x.potrzeba} ark. ${x.format}`).join(" + ")}${kasz ? " (kaszerowanie)" : ""}</span></div>
     <div class="card__body">
       <table class="tbl is--static"><thead><tr><th>Papier</th><th>W magazynie</th><th>Potrzeba</th><th>Z magazynu</th><th>Domówić</th></tr></thead>
-        <tbody>${poz.map(({ p, wKartotece, s: c }) => html`<tr>
+        <tbody>${poz.map(({ p, wKartotece, s: c, potrzeba, format }) => html`<tr>
           <td>${p.nazwa || "—"}<small>${wKartotece ? `${wKartotece.dostawca || ""} · ${wKartotece.typ}` : "spoza kartoteki"}</small></td>
-          <td>${c ? `${c.dostepne} ark.` : "—"}</td><td>${s.arkuszy} ark.</td>
+          <td>${c ? `${c.dostepne} ark.` : "—"}</td><td>${potrzeba} ark.<small>${format}</small></td>
           <td>${c ? `${c.zMagazynu} ark.` : "—"}</td>
-          <td>${c ? html`<b class=${c.domowic > 0 ? "delta is--plus" : "delta is--minus"}>${c.domowic > 0 ? `${c.domowic} ark.` : "nic"}</b>${c.domowic > 0 && wKartotece.dostawca ? html`<small>u ${wKartotece.dostawca}</small>` : ""}` : html`<b>${s.arkuszy} ark.</b>`}</td>
+          <td>${c ? html`<b class=${c.domowic > 0 ? "delta is--plus" : "delta is--minus"}>${c.domowic > 0 ? `${c.domowic} ark.` : "nic"}</b>${c.domowic > 0 && wKartotece.dostawca ? html`<small>u ${wKartotece.dostawca}</small>` : ""}` : html`<b>${potrzeba} ark.</b>`}</td>
         </tr>`)}</tbody></table>
       ${wyc?.akceptacja ? html`<div class="actions">
         <span class="note">Wycena zaakceptowana: klient wybrał <b>${wyc.akceptacja.wariant}</b> → zlecenie <b>${wyc.akceptacja.numer}</b>. Zmiany tutaj nie zmieniają zlecenia.</span>
@@ -1616,7 +1673,7 @@ function App({ konto, onWyloguj }) {
   const [magEdit, setMagEdit] = useState(null);
   // Papier z kartoteki w wycenie trzyma dane kartoteki: zmiana w kartotece od razu przelicza wycenę
   useEffect(() => {
-    const inne = (k) => { const p = z[k]?.id && db.papiery.find((q) => q.id === z[k].id); return p && (p.nazwa !== z[k].nazwa || p.gram !== z[k].gram || p.mikrony !== z[k].mikrony || p.cenaDostawcy !== z[k].cenaDostawcy || (k === "papier" && (p.a !== z.arkusz.a || p.b !== z.arkusz.b || p.wlokno !== z.arkusz.wlokno))) ? p : null; };
+    const inne = (k) => { const p = z[k]?.id && db.papiery.find((q) => q.id === z[k].id); return p && (p.nazwa !== z[k].nazwa || p.gram !== z[k].gram || p.mikrony !== z[k].mikrony || p.cenaDostawcy !== z[k].cenaDostawcy || (k === "papier" && (p.a !== z.arkusz.a || p.b !== z.arkusz.b || p.wlokno !== z.arkusz.wlokno)) || (k === "papier2" && !z.papier2.arkusz?.jakPapier1 && (p.a !== z.papier2.arkusz?.a || p.b !== z.papier2.arkusz?.b || p.wlokno !== z.papier2.arkusz?.wlokno))) ? p : null; };
     const p1 = inne("papier"), p2 = inne("papier2");
     if (p1 || p2) up((x) => { if (p1) wstawPapier(x, "papier", p1, true); if (p2) wstawPapier(x, "papier2", p2, true); });
   }, [db.papiery]);
