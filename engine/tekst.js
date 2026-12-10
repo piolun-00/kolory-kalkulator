@@ -84,3 +84,32 @@ export function tekstWyceny(z, opcje = {}) {
   if (opcje.cena) linie.push(`Cena: ${kwota(opcje.cena.netto)} zł netto (${kwota(opcje.cena.sztNetto)} zł/szt.)`);
   return linie.join("\n");
 }
+
+// ===== Warianty wyceny =====
+// Linie tekstu jako pary [etykieta, wartość] — do tabeli porównania wariantów (bez tytułu i ceny)
+export function opisWyceny(z) {
+  return tekstWyceny(z).split("\n").slice(1).reduce((acc, l) => {
+    const m = l.match(/^(\S[^:]*):\s*(.*)$/);
+    if (m) acc.push([m[1], m[2]]); else if (acc.length) acc[acc.length - 1][1] += `; ${l.trim()}`;
+    return acc;
+  }, []);
+}
+
+// Jeden tekst do klienta ze wszystkimi wariantami: wspólne linie raz, potem to, czym warianty się różnią.
+// warianty: [{ nazwa, z, cena: { netto, sztNetto } | null }]
+export function tekstWariantow(warianty, { ceny = true } = {}) {
+  if (!warianty.length) return "";
+  if (warianty.length === 1) return tekstWyceny(warianty[0].z, { cena: ceny ? warianty[0].cena : null });
+  const opisy = warianty.map((v) => opisWyceny(v.z));
+  const etykiety = [...new Set(opisy.flat().map(([k]) => k))];
+  const wartosc = (o, k) => o.find(([e]) => e === k)?.[1] ?? "—";
+  const wspolne = etykiety.filter((k) => opisy.every((o) => wartosc(o, k) === wartosc(opisy[0], k)));
+  const rozne = etykiety.filter((k) => !wspolne.includes(k));
+  const linie = [tytul(warianty[0].z), ...wspolne.map((k) => `${k}: ${wartosc(opisy[0], k)}`)];
+  warianty.forEach((v, i) => {
+    linie.push("", `${v.nazwa}:`);
+    for (const k of rozne) linie.push(`    ${k}: ${wartosc(opisy[i], k)}`);
+    if (ceny && v.cena) linie.push(`    Cena: ${kwota(v.cena.netto)} zł netto (${kwota(v.cena.sztNetto)} zł/szt.)`);
+  });
+  return linie.join("\n");
+}

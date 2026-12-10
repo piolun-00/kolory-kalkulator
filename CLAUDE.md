@@ -26,6 +26,14 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
     Bez cyfry każdy wzór na własnych formatkach; na cyfrze wzory mieszane — ROBOCZO jeden układ formatki × N
     (najmniejsze N, przy którym ⌈nakład/N⌉ miejsc każdego wzoru mieści się na formatce), nadwyżki na wzór.
     Klisze / matryce / ustawienia sita, tłoczenia i letterpressu × liczba wzorów; przełącznik `naWzor: false` = wspólne.
+- `engine/wyceny.js` — WYCENY ROBOCZE (10.12.2026, `kk.wyceny` + otwarta para `kk.wycenaAkt`): wycena W-NNN = sprawa klienta
+  z wariantami (pełny formularz każdy; „+ Wariant” = kopia otwartego). Pola WSPOLNE (nazwa, klient, produkt, opiekun, termin,
+  materiały) przechodzą do wszystkich wariantów. Statusy robocza → zaakceptowana (wariant + zlecenie + kto, kiedy) | odrzucona
+  (przywracalna). Zaakceptowanej nie usuwamy (ślad). „Nowa wycena” niczego nie kasuje. Zakładka „Wyceny robocze”: lista
+  (status, opiekun, szukaj), porównanie wariantów obok siebie, jeden tekst dla klienta z wariantami (`tekstWariantow` w tekst.js:
+  wspólne linie raz, pod wariantem różnice i cena). Akceptacja w edytorze otwartego wariantu (widać stan papieru);
+  zlecenie ma `zrodlo` {wycenaId, numer, wariant}. Pierwsze uruchomienie: dawna `kk.zlecenie` → W-001.
+  „Warianty cięcia” w podglądzie nazywają się teraz „układy cięcia” (żeby nie mylić z wariantami wyceny).
 - `app/konta.js` — logowanie ETAPU TESTOWEGO: bramka w przeglądarce, konta IMIENNE (nie mailowe — Kolory mają wspólne
   info@kolory.co): admin (Radek, rola admin), marcin (menadżer), mateusz (MP) i asia (AKK) (obsługa klienta), produkcja
   (jedno konto). Hasła testowe proste („login-1”, np. mateusz-1, decyzja Radka 10.12) — zmienić przed etapem 1. Skrót SHA-256, sesja w `kk.sesja`. Inicjały konta = opiekun nowej wyceny.
@@ -77,7 +85,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   wyświetlanie od 1 mm w mm (tektury); filtr grubości w mm. Papier z kartoteki w wycenie = dane STAŁE (format, włókno,
   gramatura, grubość, cena — tylko do odczytu, zmiana w kartotece, wycena synchronizuje się sama); edytowalne zostają
   zwyżka i „liczę po”. Papier wpisany spoza kartoteki — pola edytowalne. Kartoteka przykładowa: Keaykolour (marka Antalis, nie Europapier) — ceny przykładowe.
-- Dane: localStorage (`kk.zlecenie`, `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`, `kk.sesja`, `kk.terminy`, `kk.nieobecnosci`, `kk.wydarzenia`). Magazyn MUSI trafić do wspólnej bazy
+- Dane: localStorage (`kk.wyceny`, `kk.wycenaAkt`, `kk.zlecenie` (tylko migracja), `kk.maszyny`, `kk.cennik`, `kk.magazyn`, `kk.opiekunowie`, `kk.sesja`, `kk.terminy`, `kk.nieobecnosci`, `kk.wydarzenia`). Magazyn MUSI trafić do wspólnej bazy
   (inaczej każdy pracownik ma swój stan) — to najbliższy etap.
 - Pasek nowej wersji jak w brandmanualu (`version.json`, tylko gdy wersja na serwerze nowsza).
 

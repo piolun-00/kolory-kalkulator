@@ -383,3 +383,22 @@ input[type=date].mini { width: auto; }
 .group.is--etap > .group__head { align-items: flex-end; }
 .group.is--etap .group__chev { align-self: flex-end; margin-bottom: 5px; }
 .group.is--etap .group__summary { padding-bottom: 2px; }
+
+/* Wyceny robocze: pasek wariantów nad formularzem i porównanie */
+.warianty { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); }
+.warianty__head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.warianty__chips button { padding: 6px 10px; }
+.warianty__dodaj { background: none !important; border: 1px dashed #c9c9c3 !important; color: var(--muted); }
+.warianty__dodaj:hover { color: var(--fg); border-color: var(--fg) !important; }
+.warianty__nazwa { display: flex; align-items: flex-end; gap: 12px; }
+.warianty__nazwa .f { flex: 1; }
+.warianty__nazwa .link { padding-bottom: 9px; white-space: nowrap; }
+.link.is--warn { color: #c0392b; }
+.porownanie .tbl th, .porownanie .tbl td { vertical-align: top; text-align: left; white-space: normal; }
+.porownanie .tbl td:first-child { color: var(--muted); white-space: nowrap; }
+.porownanie .tbl tr.is--rozne td { background: var(--soft); }
+.porownanie .tbl tr.is--rozne td:not(:first-child) { font-weight: 500; }
+.porownanie .tbl th:not(:first-child) { color: var(--fg); }
+.porownanie .tbl small { color: var(--muted); font-weight: 400; }
+.inline-tag { display: inline !important; font-size: 11px; background: var(--soft); padding: 1px 6px; border-radius: 8px; margin-left: 4px; }
+.status.is--draft { background: none; box-shadow: inset 0 0 0 1px #c9c9c3; color: var(--fg); }

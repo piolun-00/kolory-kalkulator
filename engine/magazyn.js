@@ -76,7 +76,7 @@ export function korekta(db, papierId, delta, opis = "Korekta") {
 // Numer: kolejny numer / inicjały opiekuna / produkt, np. „007/MP/Wizytówki” (formatka zlecenia Kolorów).
 // Licznik jeden wspólny, numeracja ciągła — WARTOŚĆ ROBOCZA, do potwierdzenia (wspólny czy osobny na opiekuna, reset co rok?).
 // tekst — treść zatwierdzona przez klienta (z tytułem „Zlecenie …”): zamrożona, ta sama idzie na produkcję.
-export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "", etapy = [], kto = "", materialy = "", snapshot = null, termin = "" }) {
+export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", pozycje, wycena = null, tekst = "", uwagiKlient = "", uwagiProdukcja = "", etapy = [], kto = "", materialy = "", snapshot = null, termin = "", zrodlo = null }) {
   const n = kopia(db);
   n.licznik = (n.licznik || 0) + 1;
   const id = nid("z");
@@ -98,7 +98,9 @@ export function utworzZlecenie(db, { nazwa, klient, produkt = "", opiekun = "", 
     etapy: etapy.map((e) => ({ ...e, gotowe: null })), historia: [{ data: teraz(), kto, opis: "Utworzono zlecenie" }],
     // materiały: link do plików na Dysku Google; snapshot: dane wyceny (formularz, maszyny, cennik, wariant) — z nich
     // produkcja widzi rzut cięcia i kartę cięcia dokładnie taką, jaką zaakceptował klient
-    materialy: (materialy || "").trim(), snapshot, termin: termin || "" });
+    materialy: (materialy || "").trim(), snapshot, termin: termin || "",
+    // zrodlo: wycena robocza i wybrany wariant ({ wycenaId, numer, wariant }) — ślad, z czego powstało zlecenie
+    zrodlo });
   return { db: n, id, numer };
 }
 

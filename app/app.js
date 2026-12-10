@@ -13,7 +13,8 @@ import { MASZYNY, CENNIK, PAPIER_FORMATY, WYCINKA, OPIEKUNOWIE, PRODUKTY, KOLORY
 import { stanTerminu, opisDni, alarmy, grupyTerminow, dzisISO } from "../engine/terminy.js";
 import { nastepnyKrok, czasyEtapow, opisCzasu, zleceniaDoPrzychodu, seriaNarastajaca, miesiaceRoku, suma, zmiana } from "../engine/statystyki.js";
 import { swieto, TYPY_NIEOBECNOSCI, dodajNieobecnosc, usunNieobecnosc, nieobecniWDniu, TYPY_WYDARZEN, dodajWydarzenie, usunWydarzenie, wydarzeniaWDniu } from "../engine/swieta.js";
-import { tekstWyceny } from "../engine/tekst.js";
+import { tekstWyceny, tekstWariantow, opisWyceny } from "../engine/tekst.js";
+import { bazaWycen, nowaWycena, zapiszWariant, zapiszCene, dodajWariant, nazwijWariant, usunWariant, zaakceptuj, odrzuc, przywroc as przywrocWycene, usunWycene, kopiujWycene, filtrujWyceny, zakresCen } from "../engine/wyceny.js";
 import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE, KONTA } from "./konta.js";
 import { etapyProdukcji, postep } from "../engine/produkcja.js";
 import { planuj, wariantFormatki, wloknoFormatki, listaWzorow } from "../engine/cut.js";
@@ -224,7 +225,7 @@ function NaWzor({ z, t, set, co }) {
     ${!on && html`<p class="f__hint">Wspólne dla wszystkich wzorów — np. to samo logo, a wzory różni tylko druk cyfrowy.</p>`}`;
 }
 
-function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
+function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariantId, akcje }) {
   const ETAPY = ["uzytek", "papier", "uszl", "wyk", "uwagi"];
   const [open, setOpen] = useState(() => ({ uzytek: true, papier: true, uszl: true, wyk: false, uwagi: false, ...store.get("kk.etapy", {}) }));
   const zapiszOpen = (n) => { setOpen(n); store.set("kk.etapy", n); };
@@ -248,6 +249,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
       <p class="note">Pięć etapów w kolejności pracy drukarni. Kalkulator liczy resztę i pokazuje warianty.</p></div>
       <button class="link" onClick=${() => zapiszOpen(Object.fromEntries(ETAPY.map((k) => [k, !wszystkieOtwarte])))}>${wszystkieOtwarte ? "Zwiń wszystkie" : "Rozwiń wszystkie"}</button>
     </div>
+    ${wyc && html`<${WariantyPasek} wyc=${wyc} wariantId=${wariantId} akcje=${akcje} />`}
 
     <${Group} id="uzytek" etap="1" title="Użytek" open=${open.uzytek} toggle=${tg("uzytek")}
       summary=${`${z.nazwa ? `${z.nazwa} · ` : ""}${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm · ${z.naklad} szt.${z.wzory > 1 ? ` · ${z.wzory} ${z.wzory % 10 >= 2 && z.wzory % 10 <= 4 && (z.wzory % 100 < 10 || z.wzory % 100 >= 20) ? "wzory" : "wzorów"}` : ""}`}>
@@ -537,7 +539,7 @@ function Macierz({ cmp, sel, setSel, all, setAll }) {
       <td><span class=${`delta${s.roznica > 0 ? " is--plus" : ""}`}>${s.id === best.id || !s.roznica ? "—" : signed(s.roznica, " zł", (v) => fmtZl.format(v))}</span></td>
     </tr>`)}</tbody>
   </table>
-  <p class="note" style="margin-top:10px">${all ? html`Wszystkie warianty: ${cmp.lista.length}. ` : ""}<button class="link" onClick=${() => setAll(!all)}>${all ? "Pokaż tylko wyróżnione" : `Pokaż wszystkie (${cmp.lista.length})`}</button></p>`;
+  <p class="note" style="margin-top:10px">${all ? html`Wszystkie układy: ${cmp.lista.length}. ` : ""}<button class="link" onClick=${() => setAll(!all)}>${all ? "Pokaż tylko wyróżnione" : `Pokaż wszystkie (${cmp.lista.length})`}</button></p>`;
 }
 // Opis kompromisu: wskazana formatka względem najtańszej sugestii (z przyciskiem „przyjmij”), sugestia względem wskazanej
 function Kompromis({ s, cmp, przyjmij }) {
@@ -545,7 +547,7 @@ function Kompromis({ s, cmp, przyjmij }) {
   if (!ref) return null;
   const d = { netto: Math.round((s.wycena.netto - ref.wycena.netto) * 100) / 100, arkuszy: s.arkuszy - ref.arkuszy, formatek: s.formatek.zArkuszy - ref.formatek.zArkuszy };
   const parts = [d.arkuszy && `${signed(d.arkuszy)} ark. bazowych`, d.formatek && `${signed(d.formatek)} formatek (${d.formatek > 0 ? "więcej przelotów i pracy ręcznej" : "mniej przelotów i pracy ręcznej"})`].filter(Boolean);
-  const kto = s.wybrana ? "Wskazana formatka względem najtańszej sugestii" : cmp.wybrana ? "Ta sugestia względem wskazanej formatki" : "Ten wariant względem najtańszego";
+  const kto = s.wybrana ? "Wskazana formatka względem najtańszej sugestii" : cmp.wybrana ? "Ta sugestia względem wskazanej formatki" : "Ten układ względem najtańszego";
   return html`<div class="tradeoff"><b>${kto}</b>
     <span>${parts.join(" · ") || "ta sama liczba arkuszy i formatek"} → <span class=${`delta ${d.netto > 0 ? "is--plus" : d.netto < 0 ? "is--minus" : ""}`}>${signed(d.netto, " zł", (v) => fmtZl.format(v))} netto</span></span>
     ${!s.wybrana && html`<span><button class="btn" style="margin-top:6px" onClick=${() => przyjmij(s)}>Przyjmij jako formatkę do druku</button></span>`}
@@ -563,7 +565,7 @@ function policzWariant(z, M, C, sel = null) {
   return { plan, wyb, cmp, s };
 }
 
-function Podglad({ z, up, M, C, mag }) {
+function Podglad({ z, up, M, C, mag, onCena }) {
   const plan = useMemo(() => planuj(z, M), [z, M]);
   const F = z.formatka;
   const wyb = useMemo(() => (F.tryb === "wybrana" ? wariantFormatki(z, M, plan, { ...F, nx: F.siatka ? F.nx : 0, ny: F.siatka ? F.ny : 0, urot: F.siatka ? F.urot : "auto" }) : null), [z, M, plan]);
@@ -572,11 +574,13 @@ function Podglad({ z, up, M, C, mag }) {
   const [all, setAll] = useState(false);
   useEffect(() => setSel(null), [F.tryb, F.w, F.h, F.wlokno]);
   const s = cmp.lista.find((x) => x.id === sel) || cmp.wybrana || cmp.best;
+  // Cena trafia do listy wycen roboczych (ostatnio policzona, bez przeliczania listy)
+  useEffect(() => { onCena?.(s ? Math.round(s.wycena.netto * 100) / 100 : null); }, [s?.wycena.netto]);
   // „Przyjmij”: sugestia kalkulatora staje się wskazaną formatką (wymiar + włókno)
   const przyjmij = (x) => { up((n) => { const fm = FORMATKI.find((f) => (f[2] === x.formatka.w && f[3] === x.formatka.h) || (f[2] === x.formatka.h && f[3] === x.formatka.w)); n.formatka = { ...n.formatka, tryb: "wybrana", format: fm ? fm[0] : "inna", w: x.formatka.w, h: x.formatka.h, wlokno: wloknoFormatki(plan, x), siatka: false, nx: 0, ny: 0, urot: "auto" }; }); setSel(null); };
   const wyr = wyroznione(cmp);
   const ostrz = wyb && (wyb.pusty || wyb.ostrzezenia?.length) ? html`<div class="warn">${wyb.ostrzezenia.map((o) => html`<span>${o}</span>`)}</div>` : null;
-  if (!s) return html`<div class="preview"><div class="preview__bar"><span class="preview__info">Brak wariantu</span></div>
+  if (!s) return html`<div class="preview"><div class="preview__bar"><span class="preview__info">Brak układu cięcia</span></div>
     <div class="preview__scroll">${ostrz}<div class="warn"><b>Żaden podział arkusza nie spełnia warunków.</b>
     <span>Sprawdź: format użytku względem maszyn (${M.cyfra.nazwa} maks. ${M.cyfra.krawedzMax} × ${z.pozwolBypass ? M.cyfra.dlugoscMaxBypass : M.cyfra.dlugoscMax} mm${z.technologie.kaszerowanie.on ? `, kaszerowanie maks. ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB} mm` : ""}), wymóg włókna produktu i włókno arkusza. Przy kartonie od ${M.cyfra.progWloknaGram} g włókno musi biec wzdłuż krawędzi wiodącej.</span></div></div></div>`;
   const g = grainInFormatka(plan, s);
@@ -584,7 +588,7 @@ function Podglad({ z, up, M, C, mag }) {
   return html`<div class="preview">
     <div class="preview__bar">
       <div class="chips">${wyr.map(({ s: x, role }) => html`<button aria-pressed=${x.id === s.id} onClick=${() => setSel(x.id)}>${mm(x.formatka.w)} × ${mm(x.formatka.h)} <small>${role[0]}</small></button>`)}</div>
-      <span class="preview__info" style="margin-left:auto">${cmp.lista.length} wariantów · ${zl(s.wycena.netto)} netto</span>
+      <span class="preview__info" style="margin-left:auto">${cmp.lista.length} ${cmp.lista.length === 1 ? "układ" : cmp.lista.length % 10 >= 2 && cmp.lista.length % 10 <= 4 && (cmp.lista.length % 100 < 10 || cmp.lista.length % 100 >= 20) ? "układy" : "układów"} cięcia · ${zl(s.wycena.netto)} netto</span>
     </div>
     <div class="preview__scroll">
       <div class="card">
@@ -604,7 +608,7 @@ function Podglad({ z, up, M, C, mag }) {
       ${s.wzory && s.wzory.pozycje.length > 1 && html`<${WzoryPodglad} s=${s} />`}
 
       <div class="card">
-        <div class="card__head"><span class="card__title">Warianty cięcia</span><span class="card__sub">kliknij wiersz, aby zobaczyć rzut</span></div>
+        <div class="card__head"><span class="card__title">Układy cięcia</span><span class="card__sub">kliknij wiersz, aby zobaczyć rzut</span></div>
         <div class="card__body"><${Macierz} cmp=${cmp} sel=${s.id} setSel=${setSel} all=${all} setAll=${setAll} /><${Kompromis} s=${s} cmp=${cmp} przyjmij=${przyjmij} plan=${plan} /></div>
       </div>
 
@@ -675,7 +679,8 @@ function TekstWyceny({ z, up, s }) {
 
 // ===== Papier i magazyn w wycenie: ile mamy, ile domówić, utworzenie zlecenia =====
 function PapierMagazyn({ z, s, mag, M, C }) {
-  const { db, setDb, otworzZlecenie } = mag;
+  const { db, setDb, otworzZlecenie, wyc, wariantId, akceptuj } = mag;
+  const wariant = wyc?.warianty.find((v) => v.id === wariantId);
   const kasz = z.technologie.kaszerowanie.on;
   const poz = [["papier", z.papier], ...(kasz ? [["papier2", z.papier2]] : [])].map(([k, p]) => {
     const wKartotece = p.id && db.papiery.find((q) => q.id === p.id);
@@ -688,11 +693,12 @@ function PapierMagazyn({ z, s, mag, M, C }) {
       nazwa: z.nazwa, klient: z.klient, produkt: z.produkt, opiekun: z.opiekun,
       tekst: z.tekstReczny ?? tekstZWyceny(z, s), uwagiKlient: z.uwagiKlient, uwagiProdukcja: z.uwagiProdukcja,
       etapy: etapyProdukcji(z, s), kto: KONTO?.login || "", materialy: z.materialy || "", termin: z.termin || "",
+      zrodlo: wyc ? { wycenaId: wyc.id, numer: wyc.numer, wariant: wariant?.nazwa || "", wariantow: wyc.warianty.length } : null,
       snapshot: { z: JSON.parse(JSON.stringify(z)), M: JSON.parse(JSON.stringify(M)), C: JSON.parse(JSON.stringify(C)), wariant: s.id },
       pozycje: poz.filter((x) => x.wKartotece).map((x) => ({ papierId: x.p.id, potrzeba: s.arkuszy })),
       wycena: { netto: s.wycena.netto, brutto: s.wycena.brutto, naklad: z.naklad, uzytek: z.uzytek, formatka: { w: s.formatka.w, h: s.formatka.h, uzytkow: s.formatka.uzytkow }, arkuszy: s.arkuszy, formatek: s.formatek.zArkuszy },
     });
-    setDb(r.db); setPytaj(false); otworzZlecenie(r.id);
+    setDb(r.db); setPytaj(false); akceptuj?.(r.id, r.numer); otworzZlecenie(r.id);
   };
   return html`<div class="card">
     <div class="card__head"><span class="card__title">Papier i magazyn</span><span class="card__sub">potrzeba ${s.arkuszy} ark. ${z.arkusz.a} × ${z.arkusz.b}${kasz ? " × 2 warstwy" : ""}</span></div>
@@ -704,10 +710,13 @@ function PapierMagazyn({ z, s, mag, M, C }) {
           <td>${c ? `${c.zMagazynu} ark.` : "—"}</td>
           <td>${c ? html`<b class=${c.domowic > 0 ? "delta is--plus" : "delta is--minus"}>${c.domowic > 0 ? `${c.domowic} ark.` : "nic"}</b>${c.domowic > 0 && wKartotece.dostawca ? html`<small>u ${wKartotece.dostawca}</small>` : ""}` : html`<b>${s.arkuszy} ark.</b>`}</td>
         </tr>`)}</tbody></table>
-      <div class="actions">
-        <button class=${`btn is--primary${pytaj ? " is--warn" : ""}`} onClick=${utworz}>${pytaj ? "Kliknij ponownie — klient zaakceptował" : "Klient zaakceptował: utwórz zlecenie"}</button>
-        <span class="note">Powstanie zlecenie z numerem${z.opiekun ? "" : " (wybierz opiekuna — jego inicjały są w numerze)"} i zamrożonym tekstem wyceny. Papier z magazynu wewnętrznego przechodzi do bufora, brakujące arkusze dostają status „do zamówienia”.</span>
-      </div>
+      ${wyc?.akceptacja ? html`<div class="actions">
+        <span class="note">Wycena zaakceptowana: klient wybrał <b>${wyc.akceptacja.wariant}</b> → zlecenie <b>${wyc.akceptacja.numer}</b>. Zmiany tutaj nie zmieniają zlecenia.</span>
+        <button class="btn" onClick=${() => otworzZlecenie(wyc.akceptacja.zlecenieId)}>Otwórz zlecenie</button>
+      </div>` : html`<div class="actions">
+        <button class=${`btn is--primary${pytaj ? " is--warn" : ""}`} onClick=${utworz}>${pytaj ? "Kliknij ponownie — klient zaakceptował" : wyc?.warianty.length > 1 ? `Klient wybrał ${wariant?.nazwa || "ten wariant"}: utwórz zlecenie` : "Klient zaakceptował: utwórz zlecenie"}</button>
+        <span class="note">${wyc?.warianty.length > 1 ? "Zlecenie powstanie tylko z tego wariantu, pozostałe zostaną w wycenie jako ślad. " : ""}Powstanie zlecenie z numerem${z.opiekun ? "" : " (wybierz opiekuna — jego inicjały są w numerze)"} i zamrożonym tekstem wyceny. Papier z magazynu wewnętrznego przechodzi do bufora, brakujące arkusze dostają status „do zamówienia”.</span>
+      </div>`}
     </div>
   </div>`;
 }
@@ -929,6 +938,7 @@ function ZleceniePodglad({ db, setDb, id }) {
         <div class="card__head"><span class="card__title">Treść zlecenia</span><span class="card__sub">zatwierdzona przez klienta — bez zmian na produkcję</span></div>
         <div class="card__body">
           <div class="grid2"><${TerminZlecenia} zl_=${zl_} db=${db} setDb=${setDb} /><${Materialy} zl_=${zl_} db=${db} setDb=${setDb} /></div>
+          ${zl_.zrodlo && html`<p class="note">Z wyceny ${zl_.zrodlo.numer}${zl_.zrodlo.wariantow > 1 ? ` — klient wybrał: ${zl_.zrodlo.wariant} (z ${zl_.zrodlo.wariantow} wariantów)` : ""}.</p>`}
           ${zl_.tekst && html`<pre class="tekst">${bezCen(zl_.tekst)}</pre><div class="actions"><${Kopiuj} tekst=${bezCen(zl_.tekst)} /></div>`}
           ${zl_.uwagiProdukcja?.trim() && html`<div class="uwagi"><b>Uwagi dla produkcji</b><span>${zl_.uwagiProdukcja.trim()}</span></div>`}
         </div>
@@ -1397,16 +1407,175 @@ function Cenniki({ C, setC, reset }) {
 }
 
 // ===== Aplikacja =====
+// ===== Wyceny robocze =====
+const statusWyceny = (st) => (st === "robocza" ? "draft" : st === "zaakceptowana" ? "done" : "off");
+const kwotaKrotka = (v) => `${new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 0 }).format(v)} zł`;
+// Pasek wariantów nad formularzem: przełączanie, dodanie (kopia bieżącego), nazwa, usunięcie
+function WariantyPasek({ wyc, wariantId, akcje }) {
+  const v = wyc.warianty.find((x) => x.id === wariantId);
+  const [pytaj, setPytaj] = useState(false);
+  const zaakc = wyc.akceptacja?.wariantId;
+  return html`<div class="warianty">
+    <div class="warianty__head">
+      <span><b>${wyc.numer}</b> <span class=${`status is--${statusWyceny(wyc.status)}`}>${wyc.status}</span></span>
+      <button class="link" onClick=${akcje.lista}>Porównaj warianty i tekst dla klienta →</button>
+    </div>
+    <div class="chips warianty__chips">
+      ${wyc.warianty.map((x) => html`<button aria-pressed=${x.id === wariantId} onClick=${() => akcje.otworz(x.id)}>${x.id === zaakc ? "✓ " : ""}${x.nazwa}${typeof x.netto === "number" ? html` <small>${kwotaKrotka(x.netto)}</small>` : ""}</button>`)}
+      <button class="warianty__dodaj" title="Nowy wariant jako kopia otwartego — zmień w nim technologię albo papier" onClick=${akcje.dodaj}>+ Wariant</button>
+    </div>
+    ${wyc.warianty.length > 1 && html`<div class="warianty__nazwa">
+      <label class="f"><span class="f__label">Nazwa wariantu (widzi ją klient)</span><input type="text" value=${v?.nazwa || ""} placeholder="np. Wariant 2 — letterpress" onInput=${(e) => akcje.nazwij(wariantId, e.target.value)} /></label>
+      ${wariantId !== zaakc && html`<button class=${`link${pytaj ? " is--warn" : ""}`} onClick=${() => { if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; } setPytaj(false); akcje.usun(wariantId); }}>${pytaj ? "Kliknij ponownie, aby usunąć" : "Usuń wariant"}</button>`}
+    </div>`}
+    ${wyc.warianty.length > 1 && html`<p class="note">Nazwa, klient, produkt, opiekun, termin i materiały są wspólne dla wszystkich wariantów. Reszta — osobno w każdym.</p>`}
+  </div>`;
+}
+function WycenyPanel({ wyceny, sel, setSel, f, setF, opiekunowie, akt }) {
+  const lista = filtrujWyceny(wyceny, f);
+  const ile = (st) => wyceny.filter((w) => w.status === st).length;
+  return html`<div class="panel__inner">
+    <div><h1 class="h">Wyceny robocze</h1><p class="note">Wyceny, których klient jeszcze nie zaakceptował. Klient waha się między technologiami? Zrób kilka wariantów w jednej wycenie, wyślij jeden tekst z cenami, a zaakceptowany wariant zamień w zlecenie.</p></div>
+    <label class="f szukaj"><input type="search" value=${f.szukaj} placeholder="Szukaj: numer, nazwa, klient, produkt, wariant…" onInput=${(e) => setF({ ...f, szukaj: e.target.value })} /></label>
+    <${Seg} value=${f.status} options=${[["robocza", `Robocze ${ile("robocza") || ""}`], ["zaakceptowana", "Zaakceptowane"], ["odrzucona", "Odrzucone"], ["", "Wszystkie"]]} onChange=${(v) => setF({ ...f, status: v })} />
+    <${Sel} label="Opiekun" value=${f.opiekun} onChange=${(v) => setF({ ...f, opiekun: v })} options=${[["", "Wszyscy"], ...opiekunowie.map((o) => [o.ini, `${o.ini} · ${o.imie}`])]} />
+    ${lista.length ? html`<div class="list">${lista.map((w) => { const c = zakresCen(w); return html`<button class=${`list__item${w.id === sel ? " is--on" : ""}`} onClick=${() => setSel(w.id)}>
+      <span><${Kropka} ini=${w.opiekun} /><b>${w.numer}</b> ${w.nazwa || "bez nazwy"}${w.id === akt ? html` <small class="inline-tag">otwarta</small>` : ""}
+        <small>${w.klient || "—"}${w.opiekun ? ` · ${w.opiekun}` : ""} · ${dataPL(w.zmieniona)} · ${w.warianty.length} ${w.warianty.length === 1 ? "wariant" : w.warianty.length < 5 ? "warianty" : "wariantów"}${c ? ` · ${c.od === c.do ? kwotaKrotka(c.od) : `${kwotaKrotka(c.od)} – ${kwotaKrotka(c.do)}`} netto` : ""}${w.akceptacja ? ` · ${w.akceptacja.wariant} → ${w.akceptacja.numer}` : ""}</small></span>
+      <span class=${`status is--${statusWyceny(w.status)}`}>${w.status}</span>
+    </button>`; })}</div>` : html`<p class="empty">${f.szukaj ? `Nic nie pasuje do „${f.szukaj}”.` : "Brak wycen w tym widoku."}</p>`}
+  </div>`;
+}
+// Porównanie wariantów obok siebie + jeden tekst dla klienta ze wszystkimi wariantami
+function WycenaPodglad({ wyc, M, C, akcje, otworzZlecenie }) {
+  const [ceny, setCeny] = useState(true);
+  const [pytaj, setPytaj] = useState("");
+  const [powod, setPowod] = useState("");
+  const policzone = useMemo(() => (wyc ? wyc.warianty.map((v) => {
+    const z = merge(zlecenieDomyslne(), v.z);
+    let s = null; try { s = policzWariant(z, M, C).s; } catch {}
+    return { v, z, s };
+  }) : []), [wyc?.warianty, M, C]);
+  useEffect(() => { if (wyc) akcje.ceny(wyc.id, policzone.map(({ v, s }) => [v.id, s ? Math.round(s.wycena.netto * 100) / 100 : null])); }, [policzone]);
+  if (!wyc) return html`<div class="preview"><div class="preview__scroll"><p class="empty">Wybierz wycenę z listy — zobaczysz warianty obok siebie i tekst dla klienta.</p></div></div>`;
+  const dwaKlik = (k, fn) => () => { if (pytaj !== k) { setPytaj(k); setTimeout(() => setPytaj(""), 4000); return; } setPytaj(""); fn(); };
+  const opisy = policzone.map(({ z }) => opisWyceny(z));
+  const etykiety = [...new Set(opisy.flat().map(([k]) => k))];
+  const wart = (o, k) => o.find(([e]) => e === k)?.[1] ?? "—";
+  const wiersze = [
+    ...etykiety.map((k) => [k, opisy.map((o) => wart(o, k))]),
+    ["Arkusz drukowy", policzone.map(({ s }) => (s ? `${mm(s.formatka.w)} × ${mm(s.formatka.h)}` : "—"))],
+    ["Arkuszy kupowanych", policzone.map(({ s }) => (s ? String(s.arkuszy) : "—"))],
+  ];
+  const tekst = tekstWariantow(policzone.map(({ v, z, s }) => ({ nazwa: v.nazwa, z, cena: s ? s.wycena : null })), { ceny });
+  const zaakc = wyc.akceptacja?.wariantId;
+  const najtanszy = Math.min(...policzone.map(({ s }) => (s ? s.wycena.netto : Infinity)));
+  return html`<div class="preview">
+    <div class="preview__bar"><${Kropka} ini=${wyc.opiekun} /><b>${wyc.numer}</b><span class="preview__info">${wyc.nazwa || "bez nazwy"}${wyc.klient ? ` · ${wyc.klient}` : ""}</span>
+      <span class=${`status is--${statusWyceny(wyc.status)}`} style="margin-left:auto">${wyc.status}</span></div>
+    <div class="preview__scroll">
+      ${wyc.akceptacja && html`<div class="tradeoff"><b>Klient wybrał: ${wyc.akceptacja.wariant}</b><span>Zlecenie ${wyc.akceptacja.numer} · ${dataPL(wyc.akceptacja.data)}${wyc.akceptacja.kto ? ` · ${wyc.akceptacja.kto}` : ""}</span>
+        <span><button class="btn" style="margin-top:6px" onClick=${() => otworzZlecenie(wyc.akceptacja.zlecenieId)}>Otwórz zlecenie</button></span></div>`}
+      <div class="card">
+        <div class="card__head"><span class="card__title">Warianty</span><span class="card__sub">${wyc.warianty.length > 1 ? "zaznaczone wiersze = tym się różnią" : "jeden wariant — dodaj kolejny w edytorze"}</span></div>
+        <div class="card__body porownanie">
+          <table class="tbl is--static"><thead><tr><th></th>${policzone.map(({ v }) => html`<th>${v.id === zaakc ? "✓ " : ""}${v.nazwa}</th>`)}</tr></thead>
+          <tbody>
+            ${wiersze.map(([k, vals]) => { const rozne = new Set(vals).size > 1; return html`<tr class=${rozne ? "is--rozne" : ""}><td>${k}</td>${vals.map((x) => html`<td>${x}</td>`)}</tr>`; })}
+            <tr class="sum"><td>Netto</td>${policzone.map(({ s }) => html`<td>${s ? html`${zl(s.wycena.netto)}${policzone.length > 1 && s.wycena.netto === najtanszy ? html` <small>najtańszy</small>` : ""}` : "brak układu cięcia"}</td>`)}</tr>
+            <tr><td>Szt. netto</td>${policzone.map(({ s }) => html`<td>${s ? zl(s.wycena.sztNetto) : "—"}</td>`)}</tr>
+            <tr><td>Brutto</td>${policzone.map(({ s }) => html`<td>${s ? zl(s.wycena.brutto) : "—"}</td>`)}</tr>
+            <tr><td></td>${policzone.map(({ v }) => html`<td><button class="btn" onClick=${() => akcje.otworz(wyc.id, v.id)}>Otwórz</button></td>`)}</tr>
+          </tbody></table>
+          ${wyc.status === "robocza" && html`<p class="note">Klient wybrał? Otwórz ten wariant i kliknij „Klient wybrał…: utwórz zlecenie” — przed utworzeniem zobaczysz stan papieru w magazynie.</p>`}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card__head"><span class="card__title">Tekst dla klienta</span><span class="card__sub">${wyc.warianty.length > 1 ? "wszystkie warianty w jednej wiadomości" : "jak w edytorze"}</span></div>
+        <div class="card__body">
+          <pre class="tekst">${tekst}</pre>
+          <div class="actions"><${Kopiuj} tekst=${tekst} /><${Check} label="Z cenami" checked=${ceny} onChange=${setCeny} /></div>
+          <p class="note">Wspólne linie są raz, pod każdym wariantem tylko to, czym się różni. Ręczne poprawki tekstu z edytora nie wchodzą do tej wersji.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card__head"><span class="card__title">Wycena</span><span class="card__sub">utworzona ${dataPL(wyc.utworzona)}${wyc.kto ? ` · ${wyc.kto}` : ""}</span></div>
+        <div class="card__body">
+          <div class="actions">
+            <button class="btn is--primary" onClick=${() => akcje.otworz(wyc.id)}>Otwórz w edytorze</button>
+            <button class="btn" onClick=${() => akcje.kopiuj(wyc.id)} title="Np. dodruk albo podobne zlecenie">Kopiuj jako nową wycenę</button>
+            ${wyc.status === "odrzucona" && html`<button class="btn" onClick=${() => akcje.przywroc(wyc.id)}>↶ Przywróć do roboczych</button>`}
+            ${wyc.status !== "zaakceptowana" && html`<button class=${`btn is--ghost${pytaj === "usun" ? " is--warn" : ""}`} onClick=${dwaKlik("usun", () => akcje.usun(wyc.id))}>${pytaj === "usun" ? "Kliknij ponownie — usuń na zawsze" : "Usuń"}</button>`}
+          </div>
+          ${wyc.status === "robocza" && html`<div class="inline is--wrap" style="margin-top:12px">
+            <input class="mini" type="text" value=${powod} placeholder="powód (opcjonalnie), np. za drogo" onInput=${(e) => setPowod(e.target.value)} />
+            <button class="btn" onClick=${() => { akcje.odrzuc(wyc.id, powod.trim()); setPowod(""); }}>Klient zrezygnował</button></div>`}
+          <table class="tbl is--static" style="margin-top:14px"><thead><tr><th>Kiedy</th><th>Kto</th><th>Co</th></tr></thead>
+            <tbody>${wyc.historia.slice().reverse().map((h) => html`<tr><td>${dataPL(h.data)}</td><td>${h.kto || "—"}</td><td>${h.opis}</td></tr>`)}</tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
 function App({ konto, onWyloguj }) {
   KONTO = konto;
   const [view, setViewRaw] = useState(() => (moze(konto, "wycena") ? "wycena" : "zlecenia"));
-  const WIDOKI = { wycena: "wycena", zlecenia: "zlecenia", kalendarz: "kalendarz", raporty: "raporty", magazyn: "magazyn", maszyny: "maszyny", cenniki: "cenniki" };
+  const WIDOKI = { wycena: "wycena", wyceny: "wycena", zlecenia: "zlecenia", kalendarz: "kalendarz", raporty: "raporty", magazyn: "magazyn", maszyny: "maszyny", cenniki: "cenniki" };
   const setView = (v) => setViewRaw(moze(konto, WIDOKI[v] || v) ? v : "zlecenia");
-  const [z, setZ] = useState(() => {
-    const w = merge(zlecenieDomyslne(), store.get("kk.zlecenie", null));
-    if (!w.opiekun && konto.ini) w.opiekun = konto.ini;   // zalogowana osoba = opiekun nowej wyceny
-    return w;
+  // Wyceny robocze: baza wycen z wariantami + otwarta para (wycena, wariant). Formularz edytuje otwarty wariant.
+  // Pierwsze uruchomienie: dotychczasowa wycena z tej przeglądarki (kk.zlecenie) staje się wyceną roboczą W-001.
+  const nowyFormularz = () => { const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; return n; };
+  const [W, setWRaw] = useState(() => {
+    let b = store.get("kk.wyceny", null), a = store.get("kk.wycenaAkt", null);
+    if (!b) {
+      b = bazaWycen();
+      const stary = store.get("kk.zlecenie", null);
+      if (stary) { const r = nowaWycena(b, merge(zlecenieDomyslne(), stary), { kto: konto.login }); b = r.baza; a = { wycenaId: r.id, wariantId: r.wariantId }; }
+    }
+    const ok = a && b.wyceny.find((w) => w.id === a.wycenaId)?.warianty.some((v) => v.id === a.wariantId);
+    if (!ok) {
+      const ost = filtrujWyceny(b.wyceny, { status: "robocza" })[0];
+      if (ost) a = { wycenaId: ost.id, wariantId: ost.warianty[0].id };
+      else { const r = nowaWycena(b, nowyFormularz(), { kto: konto.login }); b = r.baza; a = { wycenaId: r.id, wariantId: r.wariantId }; }
+    }
+    store.set("kk.wyceny", b); store.set("kk.wycenaAkt", a);
+    return { b, a };
   });
+  const setW = (fn) => setWRaw((prev) => { const n = fn(prev); if (n === prev) return prev; store.set("kk.wyceny", n.b); store.set("kk.wycenaAkt", n.a); return n; });
+  const wycAkt = W.b.wyceny.find((w) => w.id === W.a.wycenaId);
+  const zWariantu = (b, a) => merge(zlecenieDomyslne(), b.wyceny.find((w) => w.id === a.wycenaId)?.warianty.find((v) => v.id === a.wariantId)?.z);
+  const [z, setZ] = useState(() => zWariantu(W.b, W.a));
+  // Otwarcie wariantu w edytorze (z listy, z paska wariantów, po dodaniu / usunięciu)
+  const otworzWariant = (b, a, widok = "wycena") => { setW(() => ({ b, a })); setZ(zWariantu(b, a)); if (widok) setView(widok); };
+  const [selWyc, setSelWyc] = useState(null);
+  const [wycF, setWycF] = useState({ status: "robocza", opiekun: "", szukaj: "" });
+  const akcjeWariantow = {
+    otworz: (wariantId) => otworzWariant(W.b, { wycenaId: W.a.wycenaId, wariantId }),
+    dodaj: () => { const r = dodajWariant(W.b, W.a.wycenaId, W.a.wariantId, { kto: konto.login }); otworzWariant(r.baza, { wycenaId: W.a.wycenaId, wariantId: r.wariantId }); },
+    nazwij: (wariantId, nazwa) => setW((p) => ({ ...p, b: nazwijWariant(p.b, p.a.wycenaId, wariantId, nazwa) })),
+    usun: (wariantId) => {
+      const b = usunWariant(W.b, W.a.wycenaId, wariantId, { kto: konto.login });
+      const w = b.wyceny.find((x) => x.id === W.a.wycenaId);
+      otworzWariant(b, { wycenaId: W.a.wycenaId, wariantId: wariantId === W.a.wariantId ? w.warianty[0].id : W.a.wariantId });
+    },
+    lista: () => { setSelWyc(W.a.wycenaId); setView("wyceny"); },
+  };
+  const akcjeWycen = {
+    otworz: (wycenaId, wariantId) => { const w = W.b.wyceny.find((x) => x.id === wycenaId); otworzWariant(W.b, { wycenaId, wariantId: wariantId || w.akceptacja?.wariantId || w.warianty[0].id }); },
+    kopiuj: (wycenaId) => { const r = kopiujWycene(W.b, wycenaId, { kto: konto.login }); otworzWariant(r.baza, { wycenaId: r.id, wariantId: r.wariantId }); },
+    odrzuc: (wycenaId, powod) => setW((p) => ({ ...p, b: odrzuc(p.b, wycenaId, { kto: konto.login, powod }) })),
+    przywroc: (wycenaId) => setW((p) => ({ ...p, b: przywrocWycene(p.b, wycenaId, { kto: konto.login }) })),
+    usun: (wycenaId) => {
+      const b = usunWycene(W.b, wycenaId);
+      if (wycenaId !== W.a.wycenaId) { setW((p) => ({ ...p, b })); setSelWyc(null); return; }
+      const ost = filtrujWyceny(b.wyceny, { status: "robocza" })[0];
+      if (ost) otworzWariant(b, { wycenaId: ost.id, wariantId: ost.warianty[0].id }, null);
+      else { const r = nowaWycena(b, nowyFormularz(), { kto: konto.login }); otworzWariant(r.baza, { wycenaId: r.id, wariantId: r.wariantId }, null); }
+      setSelWyc(null);
+    },
+    ceny: (wycenaId, ceny) => setW((p) => { let b = p.b; for (const [vid, netto] of ceny) b = zapiszCene(b, wycenaId, vid, netto); return b === p.b ? p : { ...p, b }; }),
+  };
   const [M, setMRaw] = useState(() => {
     const m = merge(clone(MASZYNY), store.get("kk.maszyny", null));
     // 2.12.2026: kaszerowanie maks. B3 (wcześniej robocze 500 × 300) — podnosimy stare zapisane ustawienie
@@ -1452,7 +1621,7 @@ function App({ konto, onWyloguj }) {
     if (p1 || p2) up((x) => { if (p1) wstawPapier(x, "papier", p1, true); if (p2) wstawPapier(x, "papier2", p2, true); });
   }, [db.papiery]);
   const aktywne = db.zlecenia.filter((x) => x.status === "w realizacji").length;
-  const up = (fn) => setZ((prev) => { const n = clone(prev); fn(n); store.set("kk.zlecenie", n); return n; });
+  const up = (fn) => setZ((prev) => { const n = clone(prev); fn(n); setW((p) => ({ ...p, b: zapiszWariant(p.b, p.a.wycenaId, p.a.wariantId, n) })); return n; });
   const setM = (fn) => setMRaw((prev) => { const n = clone(prev); fn(n); store.set("kk.maszyny", n); return n; });
   const setC = (fn) => setCRaw((prev) => { const n = clone(prev); fn(n); store.set("kk.cennik", n); return n; });
 
@@ -1464,19 +1633,21 @@ function App({ konto, onWyloguj }) {
     return () => { clearInterval(t); removeEventListener("focus", check); };
   }, []);
 
-  // Bez confirm() (blokowany w osadzonych podglądach): pierwsze kliknięcie pyta, drugie czyści
-  const [pytaj, setPytaj] = useState(false);
-  const nowe = () => { if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; } const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; setZ(n); store.set("kk.zlecenie", n); setPytaj(false); };
+  // Nowa wycena nic nie kasuje — poprzednia zostaje na liście wycen roboczych
+  const nowe = () => { const r = nowaWycena(W.b, nowyFormularz(), { kto: konto.login }); otworzWariant(r.baza, { wycenaId: r.id, wariantId: r.wariantId }); };
+  const roboczych = W.b.wyceny.filter((w) => w.status === "robocza").length;
+  const wariantAkt = wycAkt?.warianty.find((v) => v.id === W.a.wariantId);
   return html`<div class=${`app${newVersion ? " has--banner" : ""}`}>
     ${newVersion && html`<div class="banner">Jest nowa wersja kalkulatora. Odśwież stronę skrótem <b>Cmd+Shift+R</b> — bieżąca wycena zostanie.</div>`}
     <header class="top">
       <span class="top__brand">KHOREI <span>Kalkulator</span><small>${VERSION}</small></span>
-      <span class="top__status">${view === "wycena" ? `${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}` : ""}</span>
-      <div class="top__actions">${moze(konto, "wycena") && html`<button class=${`btn${pytaj ? " is--warn" : ""}`} onClick=${nowe}>${pytaj ? "Kliknij ponownie, aby wyczyścić" : "Nowa wycena"}</button>`}
+      <span class="top__status">${view === "wycena" ? `${wycAkt?.numer || ""} · ${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}${wycAkt?.warianty.length > 1 ? ` · ${wariantAkt?.nazwa || ""}` : ""}` : ""}</span>
+      <div class="top__actions">${moze(konto, "wycena") && html`<button class="btn" onClick=${nowe}>Nowa wycena</button>`}
         <span class="top__user">${konto.imie}${konto.ini ? ` · ${konto.ini}` : ""} ${ROLE[konto.rola]?.nazwa !== konto.imie ? html`<small>${ROLE[konto.rola]?.nazwa || ""}</small>` : ""}</span><button class="link" onClick=${onWyloguj}>Wyloguj</button></div>
     </header>
     <nav class="nav">
       ${moze(konto, "wycena") && html`<button class=${view === "wycena" ? "is--on" : ""} onClick=${() => setView("wycena")}>Wycena</button>`}
+      ${moze(konto, "wycena") && html`<button class=${view === "wyceny" ? "is--on" : ""} onClick=${() => setView("wyceny")}>Wyceny robocze <small>${roboczych || ""}</small></button>`}
       <button class=${view === "zlecenia" ? "is--on" : ""} onClick=${() => setView("zlecenia")}>Zlecenia <small>${aktywne || ""}</small></button>
       ${moze(konto, "raporty") && html`<button class=${view === "raporty" ? "is--on" : ""} onClick=${() => setView("raporty")}>Raporty</button>`}
       <button class=${view === "kalendarz" ? "is--on" : ""} onClick=${() => setView("kalendarz")}>Kalendarz ${alarmy(db.zlecenia, new Date(), prog).length > 0 && html`<small class="is--alarm">${alarmy(db.zlecenia, new Date(), prog).length}</small>`}</button>
@@ -1488,7 +1659,8 @@ function App({ konto, onWyloguj }) {
       <p class="nav__note">Karta produkcyjna · Broszury · Wielki format · Offset · wspólna baza dla zespołu</p>
     </nav>
     <main class="panel">
-      ${view === "wycena" && html`<${Zlecenie} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
+      ${view === "wyceny" && html`<${WycenyPanel} wyceny=${W.b.wyceny} sel=${selWyc} setSel=${setSelWyc} f=${wycF} setF=${setWycF} opiekunowie=${opiekunowie} akt=${W.a.wycenaId} />`}
+      ${view === "wycena" && html`<${Zlecenie} wyc=${wycAkt} wariantId=${W.a.wariantId} akcje=${akcjeWariantow} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
       ${view === "maszyny" && html`<${Maszyny} M=${M} setM=${setM} reset=${() => { setMRaw(clone(MASZYNY)); store.set("kk.maszyny", null); }} />`}
       ${view === "cenniki" && html`<${Cenniki} C=${C} setC=${setC} reset=${() => { setCRaw(clone(CENNIK)); store.set("kk.cennik", null); }} />`}
       ${view === "kalendarz" && html`<${KalendarzPanel} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} setProg=${setProg} nieob=${nieob} setNieob=${setNieob} wyd=${wyd} setWyd=${setWyd} />`}
@@ -1498,9 +1670,12 @@ function App({ konto, onWyloguj }) {
     </main>
     ${view === "kalendarz" ? html`<${KalendarzPodglad} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} nieob=${nieob} wyd=${wyd} />`
       : view === "raporty" ? html`<${RaportyPodglad} db=${db} f=${rapF} />`
+      : view === "wyceny" ? html`<${WycenaPodglad} wyc=${W.b.wyceny.find((w) => w.id === selWyc)} M=${M} C=${C} akcje=${akcjeWycen} otworzZlecenie=${otworzZlecenie} />`
       : view === "zlecenia" ? html`<${ZleceniePodglad} db=${db} setDb=${setDb} id=${selZl} />`
       : view === "magazyn" ? html`<${MagazynPodglad} db=${db} setDb=${setDb} f=${magF} seg=${magSeg} otworzZlecenie=${otworzZlecenie} edytuj=${magEdit} setEdytuj=${setMagEdit} />`
-      : html`<${Podglad} z=${z} up=${up} M=${M} C=${C} mag=${{ db, setDb, otworzZlecenie }} />`}
+      : html`<${Podglad} z=${z} up=${up} M=${M} C=${C} onCena=${(netto) => setW((p) => { const b = zapiszCene(p.b, p.a.wycenaId, p.a.wariantId, netto); return b === p.b ? p : { ...p, b }; })}
+          mag=${{ db, setDb, otworzZlecenie, wyc: wycAkt, wariantId: W.a.wariantId,
+            akceptuj: (zlecenieId, numer) => setW((p) => ({ ...p, b: zaakceptuj(p.b, p.a.wycenaId, p.a.wariantId, { zlecenieId, numer, kto: konto.login }) })) }} />`}
     ${view !== "kalendarz" && html`<${Alarmy} db=${db} prog=${prog} otworzZlecenie=${otworzZlecenie} />`}
   </div>`;
 }
