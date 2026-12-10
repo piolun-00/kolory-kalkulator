@@ -106,13 +106,16 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 ## Ustalone przez Radka (10.12.2026)
 - Kaszerowanie dwóch różnych papierów: strona A = papier 1 (wierzch), strona B = papier 2 (spód); każdy papier uszlachetniany
   jednostronnie (strona zewnętrzna). Uszlachetnienia (też tłoczenie) PO kaszerowaniu, na kanapce — przy technice wybór strony
-  A / B / obie (`t.strona`; tłoczenie i foliowanie: obie = strony 2). Z cyfrą: kaszerowanie formatek przed drukiem.
+  A / B / obie (`t.strona`; tłoczenie i foliowanie: obie = strony 2). Druk cyfrowy (doprecyzowane 10.12): też wybór strony
+  (papier 1 / papier 2 / obie), kolorystyka tylko jednostronna („+0”), każdy papier drukowany osobno PRZED kaszerowaniem
+  (obie = dwa przebiegi, próg ceny na przebieg; „4+4” przy włączeniu kaszerowania → 4+0 na obu). Potem kaszerowanie formatek.
   Papier 2 ma pełną specyfikację (`z.papier2`: gram, mikrony, zwyżka, `arkusz` {jakPapier1, format, a, b, wlokno});
   `papierDrugi()` w cut.js liczy, ile kawałków (kanapek albo formatek) wyjdzie z arkusza papieru 2 ze zgodnym włóknem;
   niezgodne włókno = liczymy + OSTRZEŻENIE (nie blokada). Zwyżka osobno dla papieru 2. Więcej niż 2 warstwy — nie zdarza się.
 - Wyceny robocze z wariantami (jeden zaakceptowany → zlecenie).
 
 ## Otwarte (do decyzji Radka / Kolorów)
+- Druk cyfrowy przy kaszerowaniu, obie strony: minimalka 30 zł raz na zlecenie (roboczo) czy na każdy papier?
 - Kaszerowanie, obie strony sita / letterpressu („Obie”): roboczo bez mnożenia — ustawienia, matryce i klisze wpisuje się
   łącznie. Czy liczyć ×2 przeloty i ustawienia? Kanapek do kaszerowania liczymy z papieru 1 (papier 2 z własną zwyżką może dać inną liczbę).
 - Stawka za linię cięcia (robocza 0,50 zł), wysokość stosu gilotyny (robocza 80 mm), próg włókna PX300 (135 g).

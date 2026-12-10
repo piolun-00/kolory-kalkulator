@@ -26,12 +26,17 @@ export function etapyProdukcji(z, s = null) {
     dodaj("kaszerowanie", "Kaszerowanie");
     dodaj("ciecie-kanapek", "Cięcie kanapek na formatki");
   } else if (ciecieArkusza) dodaj("ciecie-arkusza", "Cięcie arkuszy na formatki");
-  // Kaszerowanie przed uszlachetnieniami (ustalone 10.12.2026): z cyfrą kaszerujemy formatki, potem druk na kanapce.
+  // Kaszerowanie (ustalone 10.12.2026): druk cyfrowy przed nim, uszlachetnienia (sito, letterpress, tłoczenie) po nim.
   // Przy kaszerowaniu technika ma stronę kanapki: A (papier 1), B (papier 2) albo obie.
   const kasz = !!T.kaszerowanie?.on;
   const str = (t) => (kasz ? ` — ${t?.strona === "B" ? "strona B" : t?.strona === "AB" ? "obie strony" : "strona A"}` : "");
+  // Druk cyfrowy przy kaszerowaniu: każdy papier osobno, jednostronnie, PRZED kaszerowaniem (osobny etap na papier)
+  if (T.cyfra?.on && kasz) {
+    const st = T.cyfra.strona || "A";
+    if (st !== "B") dodaj("cyfra-a", `Druk cyfrowy ${T.cyfra.kolor || ""} — papier 1 (strona A)`);
+    if (st !== "A") dodaj("cyfra-b", `Druk cyfrowy ${T.cyfra.kolor || ""} — papier 2 (strona B)`);
+  } else if (T.cyfra?.on) dodaj("cyfra", `Druk cyfrowy ${T.cyfra.kolor || ""}`.trim());
   if (kasz && !kanapki) dodaj("kaszerowanie", "Kaszerowanie");
-  if (T.cyfra?.on) dodaj("cyfra", `Druk cyfrowy ${T.cyfra.kolor || ""}`.trim());
   if (T.sito?.on) dodaj("sito", `Sitodruk${str(T.sito)}`);
   if (T.letterpress?.on) dodaj("letterpress", `Letterpress${str(T.letterpress)}`);
   if (T.tloczenie?.on) dodaj("tloczenie", `Tłoczenie${str(T.tloczenie)}`);

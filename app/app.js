@@ -155,12 +155,12 @@ function Group({ id, title, etap, summary, open, toggle, children }) {
   </section>`;
 }
 // Strona kanapki przy kaszerowaniu: A (papier 1), B (papier 2) albo obie. Tłoczenie i foliowanie: obie = 2 strony w wycenie.
-function Strona({ t, set }) {
+function Strona({ t, set, liczySie = false }) {
   const v = t.strona || "A";
   const ilosc = "strony" in t;
   return html`<${Seg} label="Strona kanapki" value=${v} options=${[["A", "A (papier 1)"], ["B", "B (papier 2)"], ["AB", "Obie"]]}
     onChange=${(n) => set({ ...t, strona: n, ...(ilosc ? { strony: n === "AB" ? 2 : 1 } : {}) })}
-    hint=${v === "AB" && !ilosc ? "DO DECYZJI: obie strony to dwa przebiegi — na razie wpisz ustawienia, matryce i klisze łącznie dla obu stron." : ""} />`;
+    hint=${v === "AB" && !ilosc && !liczySie ? "DO DECYZJI: obie strony to dwa przebiegi — na razie wpisz ustawienia, matryce i klisze łącznie dla obu stron." : ""} />`;
 }
 // Podblok w etapie: wyraźnie oddzielona część (np. arkusz drukowy / arkusz kupowany)
 function Podblok({ litera, tytul, opis, children }) {
@@ -364,9 +364,14 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
       ${T.cyfra.on && z.papier.gram > M.cyfra.gramMax && html`<p class="f__warn">${M.cyfra.nazwa} przyjmuje maks. ${M.cyfra.gramMax} g.</p>`}
     </${Podblok}>
     <${Podblok} litera="C" tytul="Kaszerowanie" opis=${T.kaszerowanie.on ? `strona A = papier z części B · strona B = papier 2` : "drugi papier sklejony z pierwszym"}>
-      <${Tech} label="Kaszerowanie" note=${`maks. ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB} (B3)`} t=${T.kaszerowanie} set=${setT("kaszerowanie")} />
+      <${Tech} label="Kaszerowanie" note=${`maks. ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB} (B3)`} t=${T.kaszerowanie} set=${(v) => up((x) => {
+        x.technologie.kaszerowanie = v;
+        // Kaszerowane = druk jednostronny na każdym papierze: „4+4” zamieniamy na 4+0 na obu papierach (strona A + B)
+        const m = String(x.technologie.cyfra.kolor || "").match(/^(\d)\+(\d)$/);
+        if (v.on && m && m[2] !== "0") { x.technologie.cyfra.kolor = `${m[1]}+0`; x.technologie.cyfra.strona = "AB"; }
+      })} />
       ${T.kaszerowanie.on && html`
-        <p class="f__hint">Kanapka ma dwie strony zewnętrzne: <b>A</b> — papier z części B (wierzch) i <b>B</b> — papier 2 (spód). Każdy papier uszlachetniamy tylko z jednej, zewnętrznej strony, po kaszerowaniu — stronę wybierasz przy każdej technice w Etapie 3.</p>
+        <p class="f__hint">Kanapka ma dwie strony zewnętrzne: <b>A</b> — papier z części B (wierzch) i <b>B</b> — papier 2 (spód). Każdy papier drukujemy i uszlachetniamy tylko z jednej, zewnętrznej strony (druk cyfrowy przed kaszerowaniem, uszlachetnienia po nim) — stronę wybierasz przy każdej technice w Etapie 3.</p>
         <${PapierPicker} label="Papier 2 — strona B" db=${db} value=${z.papier2} onText=${(v) => up((x) => { x.papier2.nazwa = v; x.papier2.id = null; })} onPick=${(p) => up((x) => wstawPapier(x, "papier2", p))} />
         ${kart2 ? html`
           <div class="ro">
@@ -403,9 +408,13 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
     </${Group}>
 
     <${Group} id="uszl" etap="3" title="Uszlachetnienia" open=${open.uszl} toggle=${tg("uszl")} summary=${druk}>
-      ${T.kaszerowanie.on && html`<p class="f__hint">Kaszerowane: uszlachetniamy po kaszerowaniu, na kanapce. Przy każdej technice wybierz stronę — <b>A</b> (${z.papier.nazwa || "papier 1"}) albo <b>B</b> (${z.papier2.nazwa || "papier 2"}).${T.cyfra.on ? " Druk cyfrowy: pierwsza cyfra = strona A, druga = strona B." : ""}</p>`}
+      ${T.kaszerowanie.on && html`<p class="f__hint">Kaszerowane: uszlachetnienia robimy po kaszerowaniu, na kanapce. Przy każdej technice wybierz stronę — <b>A</b> (${z.papier.nazwa || "papier 1"}) albo <b>B</b> (${z.papier2.nazwa || "papier 2"}). Wyjątek: druk cyfrowy — każdy papier osobno, jednostronnie, przed kaszerowaniem.</p>`}
       <${Tech} label="Druk cyfrowy" note=${M.cyfra.nazwa} t=${T.cyfra} set=${setT("cyfra")}>
-        <${Sel} label="Kolorystyka" value=${T.cyfra.kolor} options=${Object.keys(C.cyfra.kolory).map((k) => [k, k])} onChange=${(v) => setT("cyfra")({ ...T.cyfra, kolor: v })} />
+        <${Sel} label="Kolorystyka" value=${T.cyfra.kolor}
+          options=${Object.keys(C.cyfra.kolory).filter((k) => !T.kaszerowanie.on || /\+0$/.test(k) || k === T.cyfra.kolor).map((k) => [k, k])}
+          onChange=${(v) => setT("cyfra")({ ...T.cyfra, kolor: v })}
+          hint=${T.kaszerowanie.on ? (/\+0$/.test(T.cyfra.kolor) ? "Kaszerowane: każdy papier drukujemy jednostronnie, przed kaszerowaniem." : "Przy kaszerowaniu druk jest jednostronny — wybierz kolorystykę „+0” i stronę poniżej.") : ""} />
+        ${T.kaszerowanie.on && html`<${Strona} t=${T.cyfra} set=${setT("cyfra")} liczySie=${true} />`}
         <${Check} label=${`Dopuść bypass (arkusz do ${M.cyfra.dlugoscMaxBypass} mm, wolniej, ręcznie)`} checked=${z.pozwolBypass} onChange=${(v) => up((x) => { x.pozwolBypass = v; })} />
       </${Tech}>
       <${Tech} label="Sitodruk" note=${T.cyfra.on ? "na formatce z cyfry" : "formatki 1–4 użytki"} t=${T.sito} set=${setT("sito")}>
@@ -551,13 +560,19 @@ function Karta({ z, plan, s, M }) {
     if (!f.netto) kroki.push([`Pociąć kanapki na formatki ${mm(f.w)} × ${mm(f.h)} mm (${K.formatekNaKanapce} z kanapki); włókno ∥ boku ${mm(bokWlokna(f.w, f.h, g))} mm`, `${s.ciecia.kanapka} cięć / stos`]);
   }
   if (!K && !f.netto && !bezCiecia) kroki.push([`Pociąć na formatki ${mm(f.w)} × ${mm(f.h)} mm (${s.formatek.naArkusz} z arkusza${s.uklad.some((p) => p.rot) && s.uklad.some((p) => !p.rot) ? ", w dwóch orientacjach" : ""}); włókno ∥ boku ${mm(bokWlokna(f.w, f.h, g))} mm`, `${s.ciecia.arkusz} cięć / stos`]);
-  // Uszlachetnienia po kaszerowaniu (ustalone 10.12.2026): z cyfrą najpierw kaszerujemy formatki, potem drukujemy na kanapce
+  // Kaszerowanie z cyfrą (ustalone 10.12.2026): każdy papier drukujemy osobno, jednostronnie, potem kaszerujemy formatki;
+  // uszlachetnienia (sito, tłoczenie, letterpress) — po kaszerowaniu
   if (T.kaszerowanie.on && !K) {
     const P2 = s.papier2;
     if (P2 && !P2.jakPapier1) kroki.push([`Papier 2: arkusz ${P2.arkusz.w} × ${P2.arkusz.h} mm → ${P2.naArkusz} formatek ${mm(f.w)} × ${mm(f.h)} mm${P2.wloknoZgodne ? ", włókno jak w papierze 1" : " — UWAGA: włókno w poprzek"}`, `${P2.arkuszy} ark. · ${s.ciecia.arkusz2} cięć / stos`]);
-    kroki.push([`Kaszerowanie formatek ${mm(f.w)} × ${mm(f.h)} mm (papier 1 + papier 2)`, `${s.formatek.zArkuszy} kanapek`]);
+    if (T.cyfra.on) {
+      const st = T.cyfra.strona || "A", n2 = P2 ? (P2.jakPapier1 ? P2.arkuszy * s.formatek.naArkusz : P2.arkuszy * (P2.naArkusz || 0)) : s.formatek.zArkuszy;
+      if (st !== "B") kroki.push([`${M.cyfra.nazwa}: papier 1 (strona A), ${T.cyfra.kolor}${s.cyfra ? `, krawędź wiodąca ${mm(s.cyfra.krawedz)} mm` : ""}`, `${s.formatek.zArkuszy} przel.`]);
+      if (st !== "A") kroki.push([`${M.cyfra.nazwa}: papier 2 (strona B), ${T.cyfra.kolor}${s.cyfra ? `, krawędź wiodąca ${mm(s.cyfra.krawedz)} mm` : ""}`, `${n2} przel.`]);
+    }
+    kroki.push([`Kaszerowanie formatek ${mm(f.w)} × ${mm(f.h)} mm (papier 1 + papier 2${T.cyfra.on ? ", zadrukiem na zewnątrz" : ""})`, `${s.formatek.zArkuszy} kanapek`]);
   }
-  if (T.cyfra.on && s.cyfra) kroki.push([`${M.cyfra.nazwa}: krawędź wiodąca ${mm(s.cyfra.krawedz)} mm, przebieg ${mm(s.cyfra.dlugosc)} mm${s.cyfra.bypass ? " — bypass" : z.papier.gram > M.cyfra.gramMaxSzuflady ? " — bypass / OHCF" : ""}`, `${s.formatek.zArkuszy} przel.`]);
+  if (T.cyfra.on && s.cyfra && !T.kaszerowanie.on) kroki.push([`${M.cyfra.nazwa}: krawędź wiodąca ${mm(s.cyfra.krawedz)} mm, przebieg ${mm(s.cyfra.dlugosc)} mm${s.cyfra.bypass ? " — bypass" : z.papier.gram > M.cyfra.gramMaxSzuflady ? " — bypass / OHCF" : ""}`, `${s.formatek.zArkuszy} przel.`]);
   if (T.sito.on) kroki.push([`Sitodruk na formatce (${f.uzytkow} uż.), ${T.sito.rodzaj.toLowerCase()}${stronaK(T, T.sito)}`, `${s.formatek.zArkuszy * (T.sito.ustawien || 1)} przel.`]);
   if (T.tloczenie.on) {
     const mt = T.tloczenie.montaz || 1;

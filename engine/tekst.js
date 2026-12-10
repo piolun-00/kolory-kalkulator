@@ -44,7 +44,7 @@ function papierOpis(p) {
 const strona = (T, t) => (T.kaszerowanie?.on ? ` (${t?.strona === "B" ? "strona B" : t?.strona === "AB" ? "obie strony" : "strona A"})` : "");
 function drukOpis(T) {
   const d = [];
-  if (T.cyfra?.on) d.push(`cyfrowy ${T.cyfra.kolor}`);
+  if (T.cyfra?.on) d.push(`cyfrowy ${T.cyfra.kolor}${strona(T, T.cyfra)}`);
   if (T.sito?.on) d.push(`sitodruk — ${(T.sito.rodzaj || "").toLowerCase()}${strona(T, T.sito)}`);
   if (T.letterpress?.on) d.push(`letterpress${T.letterpress.ustawien > 1 ? `, ${T.letterpress.ustawien} kolory` : ""}${strona(T, T.letterpress)}`);
   if (T.tloczenie?.on) d.push(`tłoczenie ${liczba(T.tloczenie.a)}x${liczba(T.tloczenie.b)} cm${T.kaszerowanie?.on ? strona(T, T.tloczenie) : T.tloczenie.strony > 1 ? `, ${T.tloczenie.strony} strony` : ""}`);

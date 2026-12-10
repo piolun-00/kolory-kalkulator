@@ -332,13 +332,30 @@ test("Kaszerowanie: papier 2 z włóknem w poprzek — liczymy, ale z ostrzeżen
   assert.match(b.papier2.ostrzezenie, /włókno w poprzek/);
 });
 
-test("Kaszerowanie: strona kanapki w tekście i etapach; kaszerowanie przed drukiem cyfrowym", async () => {
+test("Kaszerowanie: strona kanapki w tekście i etapach; druk cyfrowy na każdym papierze przed kaszerowaniem", async () => {
   const { etapyProdukcji } = await import("../engine/produkcja.js");
-  const z = zl({ technologie: { kaszerowanie: { on: true }, cyfra: { on: true, kolor: "4+4" }, tloczenie: { on: true, a: 9, b: 5, strony: 2, strona: "AB" }, foliowanie: { on: true, strony: 1, strona: "B" } } });
+  const z = zl({ technologie: { kaszerowanie: { on: true }, cyfra: { on: true, kolor: "4+0", strona: "AB" }, tloczenie: { on: true, a: 9, b: 5, strony: 2, strona: "AB" }, foliowanie: { on: true, strony: 1, strona: "B" } } });
   const t = tekstWyceny(z).split("\n");
-  assert.ok(t.includes("Druk: cyfrowy 4+4 + tłoczenie 9x5 cm (obie strony)"));
+  assert.ok(t.includes("Druk: cyfrowy 4+0 (obie strony) + tłoczenie 9x5 cm (obie strony)"));
   assert.ok(t.some((l) => l.includes("foliowanie (strona B)")));
   const e = etapyProdukcji(z, null).map((x) => x.id);
-  assert.ok(e.indexOf("kaszerowanie") < e.indexOf("cyfra"));
+  assert.ok(e.indexOf("cyfra-a") < e.indexOf("kaszerowanie") && e.indexOf("cyfra-b") < e.indexOf("kaszerowanie"));
+  assert.ok(e.indexOf("kaszerowanie") < e.indexOf("tloczenie"));
   assert.equal(etapyProdukcji(z, null).find((x) => x.id === "tloczenie").nazwa, "Tłoczenie — obie strony");
+});
+
+// Druk cyfrowy przy kaszerowaniu (Radek, 10.12.2026): papier 1 i papier 2 drukowane osobno, jednostronnie.
+// Wizytówki 90 × 50, 500 szt., SRA3+ z cyfrą: strona A + B = dwa przebiegi 4+0, każdy z ceną progu dla swojego nakładu.
+test("Kaszerowanie + cyfra: obie strony = dwa jednostronne przebiegi (papier 1 i papier 2)", () => {
+  const baza = { papier: { gram: 300, mikrony: 435, cenaDostawcy: 9.8, cenaLicze: 0 }, papier2: { cenaDostawcy: 6, cenaLicze: 0 },
+    uzytek: { w: 90, h: 50, wlokno: "dlugi" }, naklad: 500, rozcinka: 3, margines: 7 };
+  const zA = zl({ ...baza, technologie: { ciecie: { on: true }, kaszerowanie: { on: true }, cyfra: { on: true, kolor: "4+0", strona: "A" } } });
+  const zAB = zl({ ...baza, technologie: { ciecie: { on: true }, kaszerowanie: { on: true }, cyfra: { on: true, kolor: "4+0", strona: "AB" } } });
+  const a = porownaj(zA, planuj(zA, MASZYNY), CENNIK).best;
+  const ab = porownaj(zAB, planuj(zAB, MASZYNY), CENNIK).lista.find((x) => x.id === a.id);
+  const ca = a.wycena.pozycje.find((l) => l.id === "cyfra"), cab = ab.wycena.pozycje.find((l) => l.id === "cyfra");
+  const p = cenaPrzelotu("4+0", a.formatek.zArkuszy, CENNIK);
+  assert.equal(ca.kwota, Math.max(CENNIK.cyfra.minimalka, Math.round(a.formatek.zArkuszy * p * 100) / 100));
+  assert.equal(cab.kwota, Math.max(CENNIK.cyfra.minimalka, Math.round(2 * a.formatek.zArkuszy * p * 100) / 100));   // papier 2 jak papier 1
+  assert.match(cab.label, /strona A \+ B/);
 });

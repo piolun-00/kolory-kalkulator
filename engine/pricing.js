@@ -47,7 +47,18 @@ export function wycena(z, s, C) {
   add("papier", "Papier", c1 * s.arkuszy + c2 * ark2, `${s.arkuszy} ark. × ${r2(c1)} zł${kasz ? ` + papier 2: ${ark2} ark. × ${r2(c2)} zł` : ""}`);
 
   // Druk cyfrowy (C32–C33): przelot wg progu, minimalka 30 zł
-  if (T.cyfra?.on) {
+  // Przy kaszerowaniu (ustalone 10.12.2026): każdy papier drukujemy osobno, jednostronnie, PRZED kaszerowaniem — strona A
+  // (papier 1), B (papier 2) albo obie = dwa osobne przeloty jednostronne. Próg ceny liczony dla każdego nakładu osobno.
+  // DO DECYZJI: minimalka raz na zlecenie (tak liczymy) czy na każdy papier?
+  if (T.cyfra?.on && kasz) {
+    const st = T.cyfra.strona || "A";
+    const P2 = s.papier2, n2 = P2 ? (P2.jakPapier1 ? P2.arkuszy * s.formatek.naArkusz : P2.arkuszy * (P2.naArkusz || 0)) : formatek;
+    const przeb = [st !== "B" && ["A", formatek], st !== "A" && ["B", n2]].filter(Boolean);
+    const czesci = przeb.map(([k, n]) => ({ k, n, p: cenaPrzelotu(T.cyfra.kolor, n, C) }));
+    const suma = czesci.reduce((a, c) => a + c.n * c.p, 0);
+    add("cyfra", `Druk cyfrowy ${T.cyfra.kolor} — ${st === "AB" ? "strona A + B" : `strona ${st}`}`, Math.max(C.cyfra.minimalka, suma),
+      `${czesci.map((c) => `${c.k}: ${c.n} przel. × ${r2(c.p)} zł`).join(" + ")}, min. ${C.cyfra.minimalka} zł`);
+  } else if (T.cyfra?.on) {
     const p = cenaPrzelotu(T.cyfra.kolor, formatek, C);
     add("cyfra", `Druk cyfrowy ${T.cyfra.kolor}`, Math.max(C.cyfra.minimalka, formatek * p), `${formatek} przel. × ${r2(p)} zł, min. ${C.cyfra.minimalka} zł`);
   }
