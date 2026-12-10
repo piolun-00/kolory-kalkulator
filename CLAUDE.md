@@ -59,7 +59,11 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 - `engine/produkcja.js` — etapy produkcji z technologii (papier → cięcie → [kaszerowanie] → druk → wykończenie → cięcie
   na użytki → pakowanie/wysyłka), ROBOCZE; w zleceniu `etapy[]` z `gotowe: {kto, data}` i `historia[]`.
 - `app/app.js` — 3 kolumny: nawigacja · formularz · podgląd (rzut cięcia SVG, matryca decyzji, wycena, karta cięcia).
-- Formularz w kolejności pracy drukarni: 1 Użytek (netto + „Spady” = `z.rozcinka`, odstęp netto–netto 3 mm jak w arkuszu,
+- Formularz = 5 zwijanych ETAPÓW (10.12.2026, stan w `kk.etapy`, „Zwiń / Rozwiń wszystkie”): Etap 1 Użytek (A informacje
+  wstępne: nazwa, klient, produkt, opiekun, termin, materiały · B format i nakład) · Etap 2 Papier (A arkusz, z którego drukuję ·
+  B arkusz, który kupuję i tnę · C kaszerowanie + papier 2) · Etap 3 Uszlachetnienia (cyfra, sito, tłoczenie, letterpress,
+  montaż, foliowanie, barwienie) · Etap 4 Wykończenia (sztanca, bigowanie, … wysyłka) · Etap 5 Uwagi. Podbloki = `Podblok`.
+- Dawny opis kolejności pól: 1 Użytek (netto + „Spady” = `z.rozcinka`, odstęp netto–netto 3 mm jak w arkuszu,
   NIE spad na stronę) → 2 Arkusz, z którego drukuję (formatka + włókno + `z.margines` 7 mm) → 3 Arkusz, który kupuję i tnę
   (format, włókno, papier, cena, zwyżka) → Technologia → Wykończenie → Uwagi (dla klienta → do tekstu; dla produkcji →
   karta cięcia i zlecenie). Spady 0 = jedno wspólne cięcie zamiast dwóch. Nad formularzem: nazwa, klient, produkt, opiekun.
@@ -92,6 +96,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
 - Numer zlecenia: inicjały opiekuna (MP, AKK, kolejne osoby dopisywane).
 
 ## Otwarte (do decyzji Radka / Kolorów)
+- Kaszerowanie dwóch różnych papierów (10.12): propozycja Strona A / Strona B — każda strona z pełną specyfikacją papieru,
+  każda technika z wyborem strony i momentu (przed / po kaszerowaniu). Czeka na potwierdzenie Radka, silnik bez zmian.
 - Stawka za linię cięcia (robocza 0,50 zł), wysokość stosu gilotyny (robocza 80 mm), próg włókna PX300 (135 g).
 - Licznik zleceń: roboczo jeden wspólny, numeracja ciągła — czy osobny na opiekuna, czy reset co rok?
 - Przychód w raportach: wg daty przyjęcia (domyślnie) czy zakończenia? Czy obsługa widzi przychód kolegów? Czasy etapów w godzinach roboczych?

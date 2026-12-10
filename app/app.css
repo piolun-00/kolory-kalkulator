@@ -213,9 +213,9 @@ input.mini:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
 .tbl th.l, .tbl td.l { text-align: left; }
 .inline .f { width: 84px; }
 /* Przełącznik jednostki przy etykiecie pola (grubość µm / mm) */
-.f__label--row { display: flex; justify-content: space-between; align-items: center; overflow: visible; }
+.f__label--row { display: flex; justify-content: space-between; align-items: center; gap: 6px; overflow: visible; }
 .unitseg { display: inline-flex; gap: 2px; }
-.unitseg button { border: 0; background: var(--soft); color: var(--muted); padding: 1px 6px; border-radius: 2px; font-size: 11px; line-height: 1.4; }
+.unitseg button { border: 0; background: var(--soft); color: var(--muted); padding: 1px 4px; border-radius: 2px; font-size: 11px; line-height: 1.4; }
 .unitseg button[aria-pressed=true] { background: var(--on); color: var(--on-fg); }
 /* Dane tylko do odczytu (papier z kartoteki w wycenie) */
 .ro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
@@ -366,3 +366,20 @@ input[type=date].mini { width: auto; }
 .list__item.is--static { cursor: default; }
 .kal__w { display: block; font-size: 10.5px; padding: 1px 5px; border-radius: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #e9f1fc; color: #1b4f9a; }
 .kal__w.is--wolny { background: none; padding: 0; color: var(--danger); }
+
+/* Etapy formularza: hierarchia nagłówka i podbloki */
+.panel__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.panel__top .link { white-space: nowrap; margin-top: 6px; }
+.group__tytul { display: grid; gap: 1px; text-align: left; }
+.group__etap { font-size: 11px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.group.is--etap > .group__head { padding-top: 10px; padding-bottom: 10px; }
+.group.is--etap .group__title { font-size: 15px; font-weight: 500; }
+.podblok { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); }
+.podblok + .podblok { margin-top: 4px; }
+.podblok__head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.podblok__head b { font-weight: 500; }
+.podblok__head span:not(.podblok__lit) { color: var(--muted); font-size: 12px; }
+.podblok__lit { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--panel); font-size: 11px; font-weight: 500; }
+.group.is--etap > .group__head { align-items: flex-end; }
+.group.is--etap .group__chev { align-self: flex-end; margin-bottom: 5px; }
+.group.is--etap .group__summary { padding-bottom: 2px; }

@@ -142,14 +142,18 @@ function Seg({ label, value, options, onChange, hint }) {
 function Check({ label, checked, onChange, note }) {
   return html`<label class="check"><input type="checkbox" checked=${checked} onChange=${(e) => onChange(e.target.checked)} /><span>${label}</span>${note && html`<small>${note}</small>`}</label>`;
 }
-function Group({ id, title, summary, open, toggle, children }) {
-  return html`<section class=${`group${open ? " is--open" : ""}`} data-group=${id}>
+function Group({ id, title, etap, summary, open, toggle, children }) {
+  return html`<section class=${`group${open ? " is--open" : ""}${etap ? " is--etap" : ""}`} data-group=${id}>
     <button type="button" class="group__head" onClick=${toggle} aria-expanded=${open}>
       <svg class="group__chev" viewBox="0 0 10 10"><path d=${open ? "M1 3l4 4 4-4" : "M3 1l4 4-4 4"} fill="none" stroke="currentColor" stroke-width="1.25" /></svg>
-      <span class="group__title">${title}</span><span class="group__summary">${summary}</span>
+      <span class="group__tytul">${etap && html`<span class="group__etap">Etap ${etap}</span>`}<span class="group__title">${title}</span></span><span class="group__summary">${summary}</span>
     </button>
     ${open && html`<div class="group__body">${children}</div>`}
   </section>`;
+}
+// Podblok w etapie: wyraźnie oddzielona część (np. arkusz drukowy / arkusz kupowany)
+function Podblok({ litera, tytul, opis, children }) {
+  return html`<div class="podblok"><div class="podblok__head">${litera && html`<span class="podblok__lit">${litera}</span>`}<b>${tytul}</b>${opis && html`<span>${opis}</span>`}</div>${children}</div>`;
 }
 // Technologia: pole wyboru + parametry widoczne tylko po włączeniu
 function Tech({ label, t, set, note, children }) {
@@ -221,14 +225,17 @@ function NaWzor({ z, t, set, co }) {
 }
 
 function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
-  const [open, setOpen] = useState(() => ({ produkt: true, drukowy: true, papier: true, druk: true, wyk: false, uwagi: true, ...store.get("kk.groups", {}) }));
-  const tg = (k) => () => { const n = { ...open, [k]: !open[k] }; setOpen(n); store.set("kk.groups", n); };
+  const ETAPY = ["uzytek", "papier", "uszl", "wyk", "uwagi"];
+  const [open, setOpen] = useState(() => ({ uzytek: true, papier: true, uszl: true, wyk: false, uwagi: false, ...store.get("kk.etapy", {}) }));
+  const zapiszOpen = (n) => { setOpen(n); store.set("kk.etapy", n); };
+  const tg = (k) => () => zapiszOpen({ ...open, [k]: !open[k] });
+  const wszystkieOtwarte = ETAPY.every((k) => open[k]);
   const T = z.technologie;
   const setT = (k) => (v) => up((x) => { x.technologie[k] = v; });
   const fmt = PAPIER_FORMATY.find((f) => f.id === z.arkusz.format) || PAPIER_FORMATY[0];
   const cena1 = cenaArkusza(z.papier, C);
-  const druk = [T.cyfra.on && `cyfra ${T.cyfra.kolor}`, T.sito.on && "sito", T.tloczenie.on && "tłoczenie", T.letterpress.on && "letterpress"].filter(Boolean).join(" + ") || "bez druku";
-  const wykList = ["kaszerowanie", "sztancowanie", "foliowanie", "bigowanie", "barwienie", "rozkowanie", "laser", "ploter", "oczkowanie", "blona", "szycie", "nfc", "wiercenie", "edycja"].filter((k) => T[k]?.on);
+  const druk = [T.cyfra.on && `cyfra ${T.cyfra.kolor}`, T.sito.on && "sito", T.tloczenie.on && "tłoczenie", T.letterpress.on && "letterpress", T.foliowanie.on && "folia", T.barwienie.on && "barwienie"].filter(Boolean).join(" + ") || "bez druku";
+  const wykList = ["sztancowanie", "bigowanie", "rozkowanie", "laser", "ploter", "oczkowanie", "blona", "szycie", "nfc", "wiercenie", "edycja"].filter((k) => T[k]?.on);
   const ciezki = z.papier.gram >= M.cyfra.progWloknaGram;
   const F = z.formatka, setF = (patch) => up((x) => { Object.assign(x.formatka, patch); });
   const kart1 = z.papier.id && db.papiery.find((p) => p.id === z.papier.id);
@@ -236,10 +243,15 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
 
   // Kolejność jak w pracy drukarni: 1 użytek → 2 arkusz, z którego drukuję → 3 arkusz, który kupuję i tnę → technologia
   return html`<div class="panel__inner">
-    <div>
-      <h1 class="h">Wycena</h1>
-      <p class="note">Użytek → arkusz, z którego drukujesz → arkusz, który kupujesz i tniesz. Kalkulator liczy resztę i pokazuje warianty.</p>
+    <div class="panel__top">
+      <div><h1 class="h">Wycena</h1>
+      <p class="note">Pięć etapów w kolejności pracy drukarni. Kalkulator liczy resztę i pokazuje warianty.</p></div>
+      <button class="link" onClick=${() => zapiszOpen(Object.fromEntries(ETAPY.map((k) => [k, !wszystkieOtwarte])))}>${wszystkieOtwarte ? "Zwiń wszystkie" : "Rozwiń wszystkie"}</button>
     </div>
+
+    <${Group} id="uzytek" etap="1" title="Użytek" open=${open.uzytek} toggle=${tg("uzytek")}
+      summary=${`${z.nazwa ? `${z.nazwa} · ` : ""}${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm · ${z.naklad} szt.${z.wzory > 1 ? ` · ${z.wzory} ${z.wzory % 10 >= 2 && z.wzory % 10 <= 4 && (z.wzory % 100 < 10 || z.wzory % 100 >= 20) ? "wzory" : "wzorów"}` : ""}`}>
+    <${Podblok} litera="A" tytul="Informacje wstępne" opis="zlecenie, klient, termin">
     <div class="grid2">
       <${Txt} label="Nazwa wyceny" value=${z.nazwa} placeholder="np. Wizytówki kaszerowane z HS" onChange=${(v) => up((x) => { x.nazwa = v; })} />
       <${Txt} label="Klient" value=${z.klient} placeholder="—" onChange=${(v) => up((x) => { x.klient = v; })} />
@@ -252,9 +264,8 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
       <${Txt} label="Materiały — link do Dysku" value=${z.materialy || ""} placeholder="https://drive.google.com/…" onChange=${(v) => up((x) => { x.materialy = v; })} />
     </div>
     <datalist id="kk-produkty">${PRODUKTY.map((p) => html`<option value=${p} />`)}</datalist>
-
-    <${Group} id="produkt" title="1  Użytek" open=${open.produkt} toggle=${tg("produkt")}
-      summary=${`${mm(z.uzytek.w)} × ${mm(z.uzytek.h)} mm · spady ${mm(z.rozcinka)} · ${z.naklad} szt.${z.wzory > 1 ? ` · ${z.wzory} ${z.wzory % 10 >= 2 && z.wzory % 10 <= 4 && (z.wzory % 100 < 10 || z.wzory % 100 >= 20) ? "wzory" : "wzorów"}` : ""}`}>
+    </${Podblok}>
+    <${Podblok} litera="B" tytul="Format i nakład" opis="netto, spady, włókno, wzory">
       <div class="grid3">
         <${Num} label="Szerokość netto" unit="mm" value=${z.uzytek.w} onChange=${(v) => up((x) => { x.uzytek.w = v; })} />
         <${Num} label="Wysokość netto" unit="mm" value=${z.uzytek.h} onChange=${(v) => up((x) => { x.uzytek.h = v; })} />
@@ -275,10 +286,12 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
         <${Num} label="Wzory" value=${z.wzory} min=${1} onChange=${(v) => up((x) => { x.wzory = Math.max(1, Math.round(v)); })}
           hint=${z.wzory > 1 ? `po ${Math.ceil(z.naklad / z.wzory)} szt.` : ""} />
       </div>` : html`<${WzoryLista} z=${z} up=${up} />`}
+    </${Podblok}>
     </${Group}>
 
-    <${Group} id="drukowy" title="2  Arkusz, z którego drukuję" open=${open.drukowy} toggle=${tg("drukowy")}
-      summary=${F.tryb === "wybrana" ? `${mm(F.w)} × ${mm(F.h)} · ${F.wlokno === "dlugie" ? "LG" : "SG"} · margines ${mm(z.margines)}` : "dobierany przez kalkulator"}>
+    <${Group} id="papier" etap="2" title="Papier" open=${open.papier} toggle=${tg("papier")}
+      summary=${`${F.tryb === "wybrana" ? `druk ${mm(F.w)} × ${mm(F.h)} ${F.wlokno === "dlugie" ? "LG" : "SG"}` : "druk: dobiera kalkulator"} · kupuję ${fmt.id === "inny" ? `${z.arkusz.a} × ${z.arkusz.b}` : fmt.nazwa} ${z.papier.gram} g${T.kaszerowanie.on ? " · kaszerowanie" : ""}`}>
+    <${Podblok} litera="A" tytul="Arkusz, z którego drukuję" opis="formatka do maszyny">
       <${Seg} value=${F.tryb} options=${[["wybrana", "Wskazuję format"], ["auto", "Dobierz za mnie"]]} onChange=${(v) => setF({ tryb: v })}
         hint=${F.tryb === "auto" ? "Kalkulator sam wybiera wymiar arkusza drukowego i jego włókno — najtańszy wariant." : "Format, który wchodzi do maszyny (formatka), np. SRA3+."} />
       ${F.tryb === "wybrana" && html`
@@ -296,10 +309,8 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
           <${Num} label="W pionie" value=${F.ny} hint="0 = najwięcej" onChange=${(v) => setF({ ny: Math.round(v) })} />
           <${Sel} label="Użytek" value=${String(F.urot)} options=${[["auto", "Wg włókna"], ["false", `${mm(z.uzytek.w)} × ${mm(z.uzytek.h)}`], ["true", "Obrócony"]]} onChange=${(v) => setF({ urot: v === "auto" ? "auto" : v === "true" })} />
         </div>`}`}
-    </${Group}>
-
-    <${Group} id="papier" title="3  Arkusz, który kupuję i tnę" open=${open.papier} toggle=${tg("papier")}
-      summary=${`${fmt.id === "inny" ? `${z.arkusz.a} × ${z.arkusz.b}` : fmt.nazwa} · ${z.arkusz.wlokno === "dlugie" ? "LG" : "SG"} · ${z.papier.gram} g · ${zl(cena1)}`}>
+    </${Podblok}>
+    <${Podblok} litera="B" tytul="Arkusz, który kupuję i tnę" opis=${`${fmt.id === "inny" ? `${z.arkusz.a} × ${z.arkusz.b}` : fmt.nazwa} · ${z.arkusz.wlokno === "dlugie" ? "LG" : "SG"} · ${zl(cena1)} / ark.`}>
       <${PapierPicker} label="Papier" db=${db} value=${z.papier} onText=${(v) => up((x) => { x.papier.nazwa = v; x.papier.id = null; })} onPick=${(p) => up((x) => wstawPapier(x, "papier", p))} />
       ${kart1 ? html`
         <!-- Papier z kartoteki: dane stałe — zmienia się je w kartotece, wycena przelicza się sama -->
@@ -325,7 +336,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
         </div>`}
         <${Seg} label="Włókno" value=${z.arkusz.wlokno} onChange=${(v) => up((x) => { x.arkusz.wlokno = v; })}
           options=${[["dlugie", "Długie (LG)"], ["krotkie", "Krótkie (SG)"]]}
-          hint=${`Włókno równoległe do ${z.arkusz.wlokno === "dlugie" ? "dłuższego" : "krótszego"} boku. Papiery ozdobne B1 — najczęściej długie. Jeśli kupujesz od razu arkusz drukowy (np. SRA3+), wybierz ten sam format co w punkcie 2.`} />
+          hint=${`Włókno równoległe do ${z.arkusz.wlokno === "dlugie" ? "dłuższego" : "krótszego"} boku. Papiery ozdobne B1 — najczęściej długie. Jeśli kupujesz od razu arkusz drukowy (np. SRA3+), wybierz ten sam format co w części A.`} />
         <div class="grid3">
           <${Num} label="Gramatura" unit="g" value=${z.papier.gram} onChange=${(v) => up((x) => { x.papier.gram = v; })} />
           <${Grubosc} value=${z.papier.mikrony} onChange=${(v) => up((x) => { x.papier.mikrony = v; })} />
@@ -338,16 +349,20 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
       ${T.cyfra.on && ciezki && html`<p class="f__hint">Od ${M.cyfra.progWloknaGram} g producenci zalecają na ${M.cyfra.nazwa} włókno wzdłuż krawędzi wiodącej (krótkie włókno na SRA3).</p>`}
       ${T.cyfra.on && z.papier.gram > M.cyfra.gramMaxSzuflady && z.papier.gram <= M.cyfra.gramMax && html`<p class="f__hint">Powyżej ${M.cyfra.gramMaxSzuflady} g tylko bypass lub podajnik OHCF${z.papier.gram > M.cyfra.gramMaxDupleks ? `; powyżej ${M.cyfra.gramMaxDupleks} g dupleks ręczny` : ""}.</p>`}
       ${T.cyfra.on && z.papier.gram > M.cyfra.gramMax && html`<p class="f__warn">${M.cyfra.nazwa} przyjmuje maks. ${M.cyfra.gramMax} g.</p>`}
-      ${T.kaszerowanie.on && html`<div class="group__sub">Papier 2 (kaszerowanie)</div>
+    </${Podblok}>
+    <${Podblok} litera="C" tytul="Kaszerowanie" opis="drugi papier sklejony z pierwszym">
+      <${Tech} label="Kaszerowanie" note=${`maks. ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB} (B3)`} t=${T.kaszerowanie} set=${setT("kaszerowanie")} />
+      ${T.kaszerowanie.on && html`
         <${PapierPicker} label="Papier 2" db=${db} value=${z.papier2} onText=${(v) => up((x) => { x.papier2.nazwa = v; x.papier2.id = null; })} onPick=${(p) => up((x) => wstawPapier(x, "papier2", p))} />
         <div class="grid2">
           ${kart2 ? html`<div class="ro is--one"><div><span>Cena dostawcy (kartoteka)</span><b>${zl(kart2.cenaDostawcy)}</b></div></div>`
             : html`<${Num} label="Cena dostawcy / ark." unit="zł" value=${z.papier2.cenaDostawcy} onChange=${(v) => up((x) => { x.papier2.cenaDostawcy = v; })} />`}
           <${Num} label="Liczę po" unit="zł" value=${z.papier2.cenaLicze} onChange=${(v) => up((x) => { x.papier2.cenaLicze = v; })} />
         </div>`}
+    </${Podblok}>
     </${Group}>
 
-    <${Group} id="druk" title="Technologia" open=${open.druk} toggle=${tg("druk")} summary=${druk}>
+    <${Group} id="uszl" etap="3" title="Uszlachetnienia" open=${open.uszl} toggle=${tg("uszl")} summary=${druk}>
       <${Tech} label="Druk cyfrowy" note=${M.cyfra.nazwa} t=${T.cyfra} set=${setT("cyfra")}>
         <${Sel} label="Kolorystyka" value=${T.cyfra.kolor} options=${Object.keys(C.cyfra.kolory).map((k) => [k, k])} onChange=${(v) => setT("cyfra")({ ...T.cyfra, kolor: v })} />
         <${Check} label=${`Dopuść bypass (arkusz do ${M.cyfra.dlugoscMaxBypass} mm, wolniej, ręcznie)`} checked=${z.pozwolBypass} onChange=${(v) => up((x) => { x.pozwolBypass = v; })} />
@@ -387,21 +402,20 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
       ${!T.cyfra.on && (T.sito.on || T.tloczenie.on || T.letterpress.on) && html`
         <${Sel} label="Montaż na formatce" value=${String(z.montaz || 0)} onChange=${(v) => up((x) => { x.montaz = +v; })}
           options=${[["0", "Dobierz najtaniej (1–4)"], ["1", "Jedynki"], ["2", "Dwójki"], ["3", "Trójki"], ["4", "Czwórki"]]} />`}
-    </${Group}>
-
-    <${Group} id="wyk" title="Wykończenie" open=${open.wyk} toggle=${tg("wyk")} summary=${wykList.length ? `${wykList.length} operacji` : "tylko cięcie"}>
-      <${Tech} label="Kaszerowanie" note=${`maks. ${M.kaszerowanie.maxA} × ${M.kaszerowanie.maxB}`} t=${T.kaszerowanie} set=${setT("kaszerowanie")} />
-      <${Tech} label="Sztancowanie" note=${`maks. ${M.sztancowanie.maxA} × ${M.sztancowanie.maxB}`} t=${T.sztancowanie} set=${setT("sztancowanie")}>
-        <${Num} label="Wykrojnik (jeśli nowy)" unit="zł" value=${T.sztancowanie.wykrojnik} onChange=${(v) => setT("sztancowanie")({ ...T.sztancowanie, wykrojnik: v })} />
-      </${Tech}>
       <${Tech} label="Foliowanie" t=${T.foliowanie} set=${setT("foliowanie")}>
         <${Seg} value=${T.foliowanie.strony} options=${[[1, "Jednostronne"], [2, "Dwustronne"]]} onChange=${(v) => setT("foliowanie")({ ...T.foliowanie, strony: v })} />
       </${Tech}>
-      <${Tech} label="Bigowanie" t=${T.bigowanie} set=${setT("bigowanie")}>
-        <${Num} label="Liczba big" value=${T.bigowanie.big} onChange=${(v) => setT("bigowanie")({ ...T.bigowanie, big: v })} />
-      </${Tech}>
       <${Tech} label="Barwienie krawędzi" t=${T.barwienie} set=${setT("barwienie")}>
         <${Num} label="Folia / farba / szt." unit="zł" value=${T.barwienie.koszt} onChange=${(v) => setT("barwienie")({ ...T.barwienie, koszt: v })} />
+      </${Tech}>
+    </${Group}>
+
+    <${Group} id="wyk" etap="4" title="Wykończenia" open=${open.wyk} toggle=${tg("wyk")} summary=${wykList.length ? `${wykList.length} operacji + cięcie` : "tylko cięcie"}>
+      <${Tech} label="Sztancowanie" note=${`maks. ${M.sztancowanie.maxA} × ${M.sztancowanie.maxB}`} t=${T.sztancowanie} set=${setT("sztancowanie")}>
+        <${Num} label="Wykrojnik (jeśli nowy)" unit="zł" value=${T.sztancowanie.wykrojnik} onChange=${(v) => setT("sztancowanie")({ ...T.sztancowanie, wykrojnik: v })} />
+      </${Tech}>
+      <${Tech} label="Bigowanie" t=${T.bigowanie} set=${setT("bigowanie")}>
+        <${Num} label="Liczba big" value=${T.bigowanie.big} onChange=${(v) => setT("bigowanie")({ ...T.bigowanie, big: v })} />
       </${Tech}>
       <${Tech} label="Wiercenie" t=${T.wiercenie} set=${setT("wiercenie")}>
         <${Num} label="Otworów" value=${T.wiercenie.otworow} onChange=${(v) => setT("wiercenie")({ ...T.wiercenie, otworow: v })} />
@@ -413,7 +427,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie }) {
       </div>
     </${Group}>
 
-    <${Group} id="uwagi" title="Uwagi" open=${open.uwagi} toggle=${tg("uwagi")}
+    <${Group} id="uwagi" etap="5" title="Uwagi" open=${open.uwagi} toggle=${tg("uwagi")}
       summary=${[z.uwagiKlient?.trim() && "dla klienta", z.uwagiProdukcja?.trim() && "dla produkcji"].filter(Boolean).join(" · ") || "brak"}>
       <${Area} label="Uwagi dla klienta" value=${z.uwagiKlient} onChange=${(v) => up((x) => { x.uwagiKlient = v; })}
         placeholder="np. termin realizacji 7 dni roboczych od akceptacji projektu" hint="Trafiają do tekstu wyceny i zlecenia." />
