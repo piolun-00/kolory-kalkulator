@@ -11,12 +11,14 @@ import { useState, useMemo, useEffect, useRef } from "preact/hooks";
 import htm from "htm";
 import { MASZYNY, CENNIK, PAPIER_FORMATY, WYCINKA, OPIEKUNOWIE, PRODUKTY, KOLORY_OPIEKUNOW, TERMINY } from "../engine/config.js";
 import { stanTerminu, opisDni, alarmy, grupyTerminow, dzisISO } from "../engine/terminy.js";
+import { nastepnyKrok, czasyEtapow, opisCzasu, zleceniaDoPrzychodu, seriaNarastajaca, miesiaceRoku, suma, zmiana } from "../engine/statystyki.js";
+import { swieto, TYPY_NIEOBECNOSCI, dodajNieobecnosc, usunNieobecnosc, nieobecniWDniu } from "../engine/swieta.js";
 import { tekstWyceny } from "../engine/tekst.js";
-import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE } from "./konta.js";
+import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE, KONTA } from "./konta.js";
 import { etapyProdukcji, postep } from "../engine/produkcja.js";
 import { planuj, wariantFormatki, wloknoFormatki, listaWzorow } from "../engine/cut.js";
 import { porownaj, wyroznione, cenaArkusza } from "../engine/pricing.js";
-import { ustawMaterialy, ustawTermin, bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA, oznaczEtap, cofnijEtap, zuzyjZBufora } from "../engine/magazyn.js";
+import { przywrocZlecenie, ustawMaterialy, ustawTermin, bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA, oznaczEtap, cofnijEtap, zuzyjZBufora } from "../engine/magazyn.js";
 import { PAPIERY_PRZYKLADOWE, STANY_STARTOWE, TYPY_PAPIERU } from "../engine/papiery.js";
 
 const html = htm.bind(h);
@@ -761,17 +763,25 @@ const STATUSY = { "w realizacji": "w realizacji", "zakończone": "zakończone", 
 const dataPL = (iso) => (iso ? new Date(iso).toLocaleDateString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 function ZleceniaPanel({ db, sel, setSel, opiekunowie, setOpiekunowie }) {
   const [filtr, setFiltr] = useState("w realizacji");
+  const [szukaj, setSzukaj] = useState("");
+  // Wyszukiwarka: numer, nazwa, klient, produkt, opiekun (inicjały i imię), treść zlecenia — bez względu na wielkość liter i ogonki
+  const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
+  const frazy = norm(szukaj).split(/\s+/).filter(Boolean);
+  const pasuje = (x) => { const t = norm([x.numer, x.nazwa, x.klient, x.produkt, x.opiekun, opiekun(x.opiekun)?.imie, x.tekst].join(" ")); return frazy.every((f) => t.includes(f)); };
   // Najpilniejsze na górze: po terminie, pilne, potem wg terminu; bez terminu na końcu
-  const lista = db.zlecenia.filter((x) => !filtr || x.status === filtr).slice().reverse()
+  const lista = db.zlecenia.filter((x) => (frazy.length ? true : !filtr || x.status === filtr) && pasuje(x)).slice().reverse()
     .sort((a, b) => (stanTerminu(a, new Date(), PROG).dni ?? 1e9) - (stanTerminu(b, new Date(), PROG).dni ?? 1e9));
   return html`<div class="panel__inner">
     <div><h1 class="h">Zlecenia</h1><p class="note">${wolno("wycena") ? "Zlecenie powstaje z wyceny („Klient zaakceptował”) — papier przechodzi wtedy z magazynu wewnętrznego do bufora." : "Wybierz zlecenie, odhaczaj gotowe etapy i zapisuj, ile papieru pocięto i ile zostało."}</p></div>
-    <${Seg} value=${filtr} options=${[["w realizacji", "W realizacji"], ["zakończone", "Zakończone"], ["", "Wszystkie"]]} onChange=${setFiltr} />
+    <label class="f szukaj"><input type="search" value=${szukaj} placeholder="Szukaj: numer, nazwa, klient, produkt, opiekun…" onInput=${(e) => setSzukaj(e.target.value)} /></label>
+    ${frazy.length ? html`<p class="note">Szukam we wszystkich zleceniach (${lista.length}). <button class="link" onClick=${() => setSzukaj("")}>Wyczyść</button></p>`
+      : html`<${Seg} value=${filtr} options=${[["w realizacji", "W realizacji"], ["zakończone", "Zakończone"], ["", "Wszystkie"]]} onChange=${setFiltr} />`}
     ${lista.length ? html`<div class="list">${lista.map((x) => html`<button class=${`list__item${x.id === sel ? " is--on" : ""}`} onClick=${() => setSel(x.id)}>
       <span><${Kropka} ini=${x.opiekun} /><b>${x.numer}</b> ${x.nazwa || "bez nazwy"} <${Termin} zl_=${x} /><small>${x.klient || "—"}${x.opiekun ? ` · ${x.opiekun}` : ""} · ${dataPL(x.utworzone)}${(x.etapy || []).length ? ` · etapy ${postep(x.etapy).gotowe}/${postep(x.etapy).wszystkie}` : ""}</small>
-        ${(x.etapy || []).length > 0 && html`<i class="pasek"><i style=${`width:${(100 * postep(x.etapy).gotowe) / postep(x.etapy).wszystkie}%`}></i></i>`}</span>
+        ${(x.etapy || []).length > 0 && html`<i class="pasek"><i style=${`width:${(100 * postep(x.etapy).gotowe) / postep(x.etapy).wszystkie}%`}></i></i>`}
+        <${Krok} zl_=${x} /></span>
       <span class=${`status is--${x.status === "w realizacji" ? "open" : x.status === "zakończone" ? "done" : "off"}`}>${x.status}</span>
-    </button>`)}</div>` : html`<p class="empty">Brak zleceń${filtr ? ` „${filtr}”` : ""}.</p>`}
+    </button>`)}</div>` : html`<p class="empty">${frazy.length ? `Nic nie pasuje do „${szukaj}”.` : `Brak zleceń${filtr ? ` „${filtr}”` : ""}.`}</p>`}
     ${wolno("opiekunowie") && html`<${Opiekunowie} lista=${opiekunowie} set=${setOpiekunowie} />`}
   </div>`;
 }
@@ -792,13 +802,41 @@ function Opiekunowie({ lista, set }) {
       <p class="f__hint">Numer zlecenia: kolejny numer / inicjały / produkt, np. 007/MP/Wizytówki. Kolor rozróżnia opiekunów w kalendarzu i na liście zleceń.</p>
     </div></section>`;
 }
+// Okno zakończenia: pytanie o papier (ile zostało z każdego papieru w buforze) — bez tego zlecenia nie zamkniemy
+function OknoZakonczenia({ zl_, db, P, zost, setZost, anuluj, zakoncz }) {
+  const pz = postep(zl_.etapy || []);
+  const papiery = zl_.pozycje.filter((p) => stanBufora(db, zl_.id, p.papierId) > 0 || p.potrzeba > 0);
+  useEffect(() => { const k = (e) => e.key === "Escape" && anuluj(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  return html`<div class="modal" onClick=${(e) => e.target === e.currentTarget && anuluj()}>
+    <div class="modal__box" role="dialog" aria-modal="true" aria-label="Zakończenie zlecenia">
+      <h2 class="modal__title">Zakończyć ${zl_.numer}?</h2>
+      ${pz.wszystkie > 0 && pz.gotowe < pz.wszystkie && html`<div class="warn">Nie wszystkie etapy są odhaczone (${pz.gotowe} z ${pz.wszystkie}).</div>`}
+      ${papiery.length ? html`<p class="note">Ile papieru zostało? Zostaje → wraca do magazynu wewnętrznego. Reszta bufora liczy się jako zużyta.</p>
+        <div class="cfg">${papiery.map((p) => { const wb = stanBufora(db, zl_.id, p.papierId), z_ = Math.min(wb, Math.max(0, zost[p.papierId] || 0));
+          return html`<div class="cfg__row"><label>${P(p.papierId).nazwa}<small>w buforze ${wb} ark. · zużyto ${wb - z_} ark.</small></label>
+            <${Num} unit="ark." value=${zost[p.papierId] ?? 0} min=${0} onChange=${(v) => setZost({ ...zost, [p.papierId]: Math.min(wb, Math.max(0, Math.round(v))) })} /></div>`; })}</div>`
+        : html`<p class="note">To zlecenie nie ma papieru z kartoteki — nic nie wraca do magazynu.</p>`}
+      <div class="actions"><button class="btn is--primary" onClick=${zakoncz}>Zakończ zlecenie</button><button class="btn" onClick=${anuluj}>Wróć</button></div>
+      <p class="note">Pomyłka? Zakończone zlecenie można przywrócić do realizacji.</p>
+    </div>
+  </div>`;
+}
+
+// „Następny krok: …” albo „Czeka na: …” — pod paskiem postępu (lista, zlecenie, kalendarz)
+function Krok({ zl_ }) {
+  const k = nastepnyKrok(zl_);
+  if (!k) return null;
+  const od = k.od ? opisCzasu((Date.now() - new Date(k.od)) / 3600000) : "";
+  return html`<span class=${`krok${k.czekaNa ? " is--czeka" : ""}`}>${k.opis}${od && k.krok ? html` <small>· od ${od}</small>` : ""}</span>`;
+}
+
 // Etapy produkcji: „Gotowe” (kto i kiedy), cofnięcie — dla ról z prawem „etapy”; pozostali widzą postęp
 function Etapy({ zl_, db, setDb, otwarte }) {
   const P = postep(zl_.etapy), moge = wolno("etapy") && otwarte;
   const kto = KONTO?.login || "";
   return html`<div class="card">
     <div class="card__head"><span class="card__title">Etapy produkcji</span><span class="card__sub">${P.gotowe} z ${P.wszystkie} gotowe</span></div>
-    <div class="card__body"><ol class="etapy">${zl_.etapy.map((e, i) => html`<li class=${e.gotowe ? "is--done" : ""}>
+    <div class="card__body"><i class="pasek"><i style=${`width:${(100 * P.gotowe) / (P.wszystkie || 1)}%`}></i></i><div style="margin:6px 0 10px"><${Krok} zl_=${zl_} /></div><ol class="etapy">${zl_.etapy.map((e, i) => html`<li class=${e.gotowe ? "is--done" : ""}>
       <span class="etapy__nr">${e.gotowe ? "✓" : i + 1}</span>
       <span class="etapy__nazwa">${e.nazwa}${e.gotowe && html`<small>${e.gotowe.kto || "—"} · ${dataPL(e.gotowe.data)}</small>`}</span>
       ${moge && (e.gotowe
@@ -854,6 +892,7 @@ function Materialy({ zl_, db, setDb }) {
 function ZleceniePodglad({ db, setDb, id }) {
   const zl_ = db.zlecenia.find((x) => x.id === id);
   const [zost, setZost] = useState({});
+  const [okno, setOkno] = useState(false);
   const [pytaj, setPytaj] = useState("");
   useEffect(() => { setZost({}); setPytaj(""); }, [id]);
   if (!zl_) return html`<div class="preview"><div class="preview__scroll"><p class="empty">Wybierz zlecenie z listy.</p></div></div>`;
@@ -869,7 +908,7 @@ function ZleceniePodglad({ db, setDb, id }) {
       ${w && html`<div class="price__sum" style="margin-top:0">
         ${wolno("ceny") && html`<div class="stat is--main"><span>Netto</span><b>${zl(w.netto)}</b></div>`}
         <div class="stat"><span>Nakład</span><b>${w.naklad} szt.</b></div>
-        <div class="stat"><span>Arkusz drukowy</span><b>${mm(w.formatka.w)} × ${mm(w.formatka.h)}</b></div>
+        ${w.formatka && html`<div class="stat"><span>Arkusz drukowy</span><b>${mm(w.formatka.w)} × ${mm(w.formatka.h)}</b></div>`}
         <div class="stat"><span>Arkuszy kupowanych</span><b>${w.arkuszy}</b></div>
       </div>`}
       <div class="card">
@@ -900,15 +939,18 @@ function ZleceniePodglad({ db, setDb, id }) {
       ${otwarte && html`<div class="card">
         <div class="card__head"><span class="card__title">Zakończenie zlecenia</span><span class="card__sub">resztki wracają do magazynu wewnętrznego</span></div>
         <div class="card__body">
-          <div class="cfg">${zl_.pozycje.map((p) => html`<div class="cfg__row"><label>${P(p.papierId).nazwa}<small>w buforze ${stanBufora(db, id, p.papierId)} ark. — ile zostało?</small></label>
-            <${Num} unit="ark." value=${zost[p.papierId] ?? 0} onChange=${(v) => setZost({ ...zost, [p.papierId]: v })} /></div>`)}</div>
           <div class="actions">
-            <button class=${`btn is--primary${pytaj === "koniec" ? " is--warn" : ""}`} onClick=${dwaKlik("koniec", () => setDb(zakonczZlecenie(db, id, zost)))}>${pytaj === "koniec" ? "Kliknij ponownie, aby zamknąć" : "Zakończ zlecenie"}</button>
-            ${wolno("statusy") && html`<button class=${`btn${pytaj === "anuluj" ? " is--warn" : ""}`} onClick=${dwaKlik("anuluj", () => setDb(anulujZlecenie(db, id)))}>${pytaj === "anuluj" ? "Kliknij ponownie — bufor wróci do magazynu" : "Anuluj zlecenie"}</button>`}
+            ${wolno("papierIlosc") && html`<button class="btn is--primary" onClick=${() => { setZost({}); setOkno(true); }}>Zakończ zlecenie…</button>`}
+            ${wolno("statusy") && html`<button class=${`btn${pytaj === "anuluj" ? " is--warn" : ""}`} onClick=${dwaKlik("anuluj", () => setDb(anulujZlecenie(db, id, KONTO?.login || "")))}>${pytaj === "anuluj" ? "Kliknij ponownie — bufor wróci do magazynu" : "Anuluj zlecenie"}</button>`}
           </div>
-          <p class="note">Np. zostało +6 ark. → 6 ark. wraca do magazynu wewnętrznego, reszta bufora liczy się jako zużyta.</p>
+          <p class="note">Przy zakończeniu zapytam, ile papieru zostało — to wraca do magazynu wewnętrznego, reszta bufora liczy się jako zużyta.</p>
         </div>
       </div>`}
+      ${okno && html`<${OknoZakonczenia} zl_=${zl_} db=${db} P=${P} zost=${zost} setZost=${setZost} anuluj=${() => setOkno(false)}
+        zakoncz=${() => { setDb(zakonczZlecenie(db, id, zost, KONTO?.login || "")); setOkno(false); }} />`}
+      ${!otwarte && (zl_.status === "zakończone" ? wolno("papierIlosc") : wolno("statusy")) && html`<div class="card"><div class="card__body">
+        <div class="inline"><button class=${`btn${pytaj === "przywroc" ? " is--warn" : ""}`} onClick=${dwaKlik("przywroc", () => setDb(przywrocZlecenie(db, id, KONTO?.login || "")))}>${pytaj === "przywroc" ? "Kliknij ponownie — zlecenie wróci do realizacji" : "↶ Przywróć zlecenie do realizacji"}</button>
+        <span class="note">Kliknięte przez przypadek? Papier wróci do bufora tak, jak był przed ${zl_.status === "zakończone" ? "zakończeniem" : "anulowaniem"}.</span></div></div></div>`}
       ${!otwarte && zl_.status === "zakończone" && html`<div class="card"><div class="card__head"><span class="card__title">Rozliczenie papieru</span></div><div class="card__body">
         <table class="tbl is--static"><thead><tr><th>Papier</th><th>Zużyto</th><th>Wróciło do magazynu</th></tr></thead>
         <tbody>${zl_.pozycje.map((p) => html`<tr><td>${P(p.papierId).nazwa}</td><td>${p.zuzyto ?? "—"}</td><td>${p.zwrot ? `+${p.zwrot}` : "0"}</td></tr>`)}</tbody></table></div></div>`}
@@ -922,9 +964,161 @@ function ZleceniePodglad({ db, setDb, id }) {
   </div>`;
 }
 
+// ===== Raporty: przychód opiekunów (miesiąc / kwartał / rok z nałożeniem poprzedniego okresu) i czasy etapów =====
+const MIES_KR = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
+const zlK = (v) => (Math.abs(v) >= 1000 ? `${String(Math.round(v / 100) / 10).replace(".", ",")} tys. zł` : `${Math.round(v)} zł`);
+const procent = (z) => (z == null ? "—" : `${z > 0 ? "+" : z < 0 ? "−" : "±"}${Math.round(Math.abs(z) * 100)}%`);
+const KOLOR_PRZED = "#9c9c9c";
+// Okres wg rodzaju i przesunięcia (0 = bieżący, -1 = poprzedni…)
+function okres(rodzaj, przes, dzis = new Date()) {
+  if (rodzaj === "miesiac") { const od = new Date(dzis.getFullYear(), dzis.getMonth() + przes, 1); const doW = new Date(od.getFullYear(), od.getMonth() + 1, 1);
+    return { od, doW, dni: Math.round((doW - od) / 864e5), nazwa: `${MIESIACE[od.getMonth()]} ${od.getFullYear()}` }; }
+  if (rodzaj === "kwartal") { const q = Math.floor(dzis.getMonth() / 3) + przes; const od = new Date(dzis.getFullYear(), q * 3, 1); const doW = new Date(od.getFullYear(), od.getMonth() + 3, 1);
+    return { od, doW, dni: Math.round((doW - od) / 864e5), nazwa: `Q${Math.floor(od.getMonth() / 3) + 1} ${od.getFullYear()}` }; }
+  const od = new Date(dzis.getFullYear() + przes, 0, 1), doW = new Date(od.getFullYear() + 1, 0, 1);
+  return { od, doW, dni: Math.round((doW - od) / 864e5), nazwa: `${od.getFullYear()}` };
+}
+const niceMax = (v) => { if (v <= 0) return 100; const e = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map((m) => m * e).find((m) => m >= v); };
+
+// Wykres liniowy narastająco: bieżący okres (kolor opiekuna) i poprzedni (szary, przerywany); kreska celownika + podpowiedź
+function WykresLinie({ teraz, przed, etykiety, kolor, nTeraz, nPrzed, osX }) {
+  const W = 640, H = 240, L = 64, R = 96, T = 14, B = 28;
+  const n = Math.max(teraz.length, przed.length);
+  const max = niceMax(Math.max(...teraz, ...przed, 0));
+  const x = (i) => L + (n > 1 ? (i / (n - 1)) * (W - L - R) : 0), y = (v) => T + (1 - v / max) * (H - T - B);
+  const d = (s) => s.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const [hov, setHov] = useState(null);
+  const ruch = (e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHov(Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))))); };
+  const ostT = teraz.length - 1, ostP = przed.length - 1;
+  return html`<div class="wykres">
+    <svg viewBox=${`0 0 ${W} ${H}`} onPointerMove=${ruch} onPointerLeave=${() => setHov(null)} role="img" aria-label=${`${nTeraz} i ${nPrzed} narastająco`}>
+      ${[0, 0.25, 0.5, 0.75, 1].map((f) => html`<g><line x1=${L} x2=${W - R} y1=${y(max * f)} y2=${y(max * f)} class="wykres__grid" /><text x=${L - 8} y=${y(max * f) + 4} text-anchor="end" class="wykres__os">${zlK(max * f)}</text></g>`)}
+      ${osX.map(([i, t]) => html`<text x=${x(i)} y=${H - 8} text-anchor="middle" class="wykres__os">${t}</text>`)}
+      ${przed.length > 0 && html`<path d=${d(przed)} fill="none" stroke=${KOLOR_PRZED} stroke-width="2" stroke-dasharray="5 4" />`}
+      ${teraz.length > 0 && html`<path d=${d(teraz)} fill="none" stroke=${kolor} stroke-width="2" stroke-linejoin="round" />`}
+      ${ostP >= 0 && html`<text x=${x(ostP) + 8} y=${y(przed[ostP]) + 4} class="wykres__lab">${nPrzed}</text>`}
+      ${ostT >= 0 && html`<g><circle cx=${x(ostT)} cy=${y(teraz[ostT])} r="4" fill=${kolor} stroke="#fff" stroke-width="2" /><text x=${x(ostT) + 8} y=${y(teraz[ostT]) + 4} class="wykres__lab is--b">${nTeraz}</text></g>`}
+      ${hov != null && html`<line x1=${x(hov)} x2=${x(hov)} y1=${T} y2=${H - B} class="wykres__celownik" />`}
+    </svg>
+    ${hov != null && html`<div class="wykres__tip" style=${`left:${(x(hov) / W) * 100}%`}><span>${etykiety[hov]}</span>
+      ${hov <= ostT && html`<span><i style=${`background:${kolor}`}></i><b>${zl(teraz[hov])}</b> ${nTeraz}</span>`}
+      ${hov <= ostP && html`<span><i style=${`background:${KOLOR_PRZED}`}></i><b>${zl(przed[hov])}</b> ${nPrzed}</span>`}</div>`}
+  </div>`;
+}
+// Słupki miesięcy: rok bieżący (kolor) i poprzedni (szary), obok siebie z odstępem 2 px
+function WykresSlupki({ teraz, przed, kolor, nTeraz, nPrzed }) {
+  const W = 640, H = 240, L = 64, R = 12, T = 14, B = 28;
+  const max = niceMax(Math.max(...teraz, ...przed, 0));
+  const gw = (W - L - R) / 12, bw = Math.min(18, (gw - 10) / 2);
+  const y = (v) => T + (1 - v / max) * (H - T - B);
+  const [hov, setHov] = useState(null);
+  const slup = (cx, v, c) => { const h = Math.max(0, H - B - y(v)); const r = Math.min(4, h); return html`<path fill=${c} d=${`M${cx},${H - B}V${H - B - h + r}Q${cx},${H - B - h} ${cx + r},${H - B - h}H${cx + bw - r}Q${cx + bw},${H - B - h} ${cx + bw},${H - B - h + r}V${H - B}Z`} />`; };
+  return html`<div class="wykres">
+    <svg viewBox=${`0 0 ${W} ${H}`} onPointerLeave=${() => setHov(null)} role="img" aria-label=${`${nTeraz} i ${nPrzed} po miesiącach`}>
+      ${[0, 0.25, 0.5, 0.75, 1].map((f) => html`<g><line x1=${L} x2=${W - R} y1=${y(max * f)} y2=${y(max * f)} class="wykres__grid" /><text x=${L - 8} y=${y(max * f) + 4} text-anchor="end" class="wykres__os">${zlK(max * f)}</text></g>`)}
+      ${MIES_KR.map((m, i) => { const cx = L + i * gw + gw / 2; return html`<g onPointerEnter=${() => setHov(i)}>
+        <rect x=${L + i * gw} y=${T} width=${gw} height=${H - T - B} fill=${hov === i ? "rgba(0,0,0,.04)" : "transparent"} />
+        ${slup(cx - bw - 1, przed[i], KOLOR_PRZED)}${slup(cx + 1, teraz[i], kolor)}
+        <text x=${cx} y=${H - 8} text-anchor="middle" class="wykres__os">${m}</text></g>`; })}
+    </svg>
+    ${hov != null && html`<div class="wykres__tip" style=${`left:${((L + hov * gw + gw / 2) / W) * 100}%`}><span>${MIESIACE[hov]}</span>
+      <span><i style=${`background:${kolor}`}></i><b>${zl(teraz[hov])}</b> ${nTeraz}</span><span><i style=${`background:${KOLOR_PRZED}`}></i><b>${zl(przed[hov])}</b> ${nPrzed}</span>
+      ${zmiana(teraz[hov], przed[hov]) != null && html`<span>${procent(zmiana(teraz[hov], przed[hov]))} r/r</span>`}</div>`}
+  </div>`;
+}
+
+function RaportyPanel({ db, f, setF }) {
+  const rodz = f.rodzaj, a = okres(rodz, f.przes), b = okres(rodz, f.przes - 1);
+  const osoby = [{ ini: "", imie: "Wszyscy" }, ...OPIEKUNOWIE_AKT];
+  return html`<div class="panel__inner">
+    <div><h1 class="h">Raporty</h1><p class="note">Przychód netto ze zleceń (kwota z wyceny zaakceptowanej przez klienta), bez anulowanych.</p></div>
+    <${Seg} value=${rodz} options=${[["miesiac", "Miesiąc"], ["kwartal", "Kwartał"], ["rok", "Rok"]]} onChange=${(v) => setF({ ...f, rodzaj: v, przes: 0 })} />
+    <div class="okres"><button class="btn is--ghost" onClick=${() => setF({ ...f, przes: f.przes - 1 })}>‹</button><b>${a.nazwa}</b>
+      <button class="btn is--ghost" disabled=${f.przes >= 0} onClick=${() => setF({ ...f, przes: f.przes + 1 })}>›</button><span class="note">porównanie: ${b.nazwa}</span></div>
+    <${Seg} label="Liczę wg daty" value=${f.wg} options=${[["przyjecia", "Przyjęcia zlecenia"], ["zakonczenia", "Zakończenia"]]} onChange=${(v) => setF({ ...f, wg: v })} />
+    <div class="osoby">${osoby.map((o) => { const P_ = zleceniaDoPrzychodu(db.zlecenia, { opiekun: o.ini, wg: f.wg }); const s1 = suma(P_, a.od, a.doW), s0 = suma(P_, b.od, b.doW);
+      return html`<button class=${`osoba${f.opiekun === o.ini ? " is--on" : ""}`} onClick=${() => setF({ ...f, opiekun: o.ini })}>
+        <span>${o.ini ? html`<${Kropka} ini=${o.ini} />` : ""}${o.ini ? `${o.ini} · ${o.imie}` : o.imie}</span><b>${zl(s1)}</b><small>${procent(zmiana(s1, s0))} do ${b.nazwa}</small></button>`; })}</div>
+  </div>`;
+}
+function RaportyPodglad({ db, f }) {
+  const [tabela, setTabela] = useState(false);
+  const rodz = f.rodzaj, a = okres(rodz, f.przes), b = okres(rodz, f.przes - 1);
+  const P_ = zleceniaDoPrzychodu(db.zlecenia, { opiekun: f.opiekun, wg: f.wg });
+  const kolor = f.opiekun ? kolorOp(f.opiekun) : KOLORY_OPIEKUNOW[0];
+  const s1 = suma(P_, a.od, a.doW), s0 = suma(P_, b.od, b.doW), n1 = P_.filter((p) => new Date(p.data) >= a.od && new Date(p.data) < a.doW).length;
+  const dzis = new Date();
+  let wykres, wiersze;
+  if (rodz === "rok") {
+    const t = miesiaceRoku(P_, a.od.getFullYear()), p = miesiaceRoku(P_, b.od.getFullYear());
+    wykres = html`<${WykresSlupki} teraz=${t} przed=${p} kolor=${kolor} nTeraz=${a.nazwa} nPrzed=${b.nazwa} />`;
+    wiersze = MIESIACE.map((m, i) => [m, t[i], p[i]]);
+  } else {
+    let t = seriaNarastajaca(P_, a.od, a.dni); const p = seriaNarastajaca(P_, b.od, b.dni);
+    if (dzis >= a.od && dzis < a.doW) t = t.slice(0, Math.round((new Date(dzis.getFullYear(), dzis.getMonth(), dzis.getDate()) - a.od) / 864e5) + 1);
+    const n = Math.max(a.dni, b.dni);
+    const etyk = Array.from({ length: n }, (_, i) => (rodz === "miesiac" ? `${i + 1}. dzień miesiąca` : `${i + 1}. dzień kwartału`));
+    const osX = rodz === "miesiac" ? [0, 7, 14, 21, 28].map((i) => [i, `${i + 1}.`]) : [0, 1, 2].map((k) => { const d = new Date(a.od.getFullYear(), a.od.getMonth() + k, 1); return [Math.round((d - a.od) / 864e5), MIES_KR[d.getMonth()]]; });
+    wykres = html`<${WykresLinie} teraz=${t} przed=${p} etykiety=${etyk} kolor=${kolor} nTeraz=${a.nazwa} nPrzed=${b.nazwa} osX=${osX} />`;
+    wiersze = rodz === "miesiac" ? [] : [0, 1, 2].map((k) => { const o1 = new Date(a.od.getFullYear(), a.od.getMonth() + k, 1), o0 = new Date(b.od.getFullYear(), b.od.getMonth() + k, 1);
+      return [`${MIESIACE[o1.getMonth()]} / ${MIESIACE[o0.getMonth()]}`, suma(P_, o1, new Date(o1.getFullYear(), o1.getMonth() + 1, 1)), suma(P_, o0, new Date(o0.getFullYear(), o0.getMonth() + 1, 1))]; });
+  }
+  const C = czasyEtapow(db.zlecenia), maxC = Math.max(1, ...C.map((c) => c.mediana));
+  const kto = f.opiekun ? `${f.opiekun} · ${opiekun(f.opiekun)?.imie || ""}` : "wszyscy opiekunowie";
+  return html`<div class="preview">
+    <div class="preview__bar"><b>Przychód netto — ${kto}</b><span class="preview__info">${a.nazwa} vs ${b.nazwa} · wg daty ${f.wg === "zakonczenia" ? "zakończenia" : "przyjęcia"}</span></div>
+    <div class="preview__scroll">
+      <div class="price__sum" style="margin-top:0">
+        <div class="stat is--main"><span>${a.nazwa}</span><b>${zl(s1)}</b></div>
+        <div class="stat"><span>${b.nazwa}</span><b>${zl(s0)}</b></div>
+        <div class="stat"><span>Zmiana</span><b>${procent(zmiana(s1, s0))}</b></div>
+        <div class="stat"><span>Zleceń</span><b>${n1}</b></div>
+      </div>
+      <div class="card">
+        <div class="card__head"><span class="card__title">${rodz === "rok" ? "Przychód po miesiącach" : "Przychód narastająco"}</span>
+          <span class="legend"><span><i class="is--line" style=${`background:${kolor}`}></i>${a.nazwa}</span><span><i class="is--line is--dash"></i>${b.nazwa}</span>
+          <button class="link" onClick=${() => setTabela(!tabela)}>${tabela ? "Wykres" : "Tabela"}</button></span></div>
+        <div class="card__body">${tabela ? html`<table class="tbl is--static"><thead><tr><th>${rodz === "rok" ? "Miesiąc" : rodz === "kwartal" ? "Miesiące" : "Okres"}</th><th class="r">${a.nazwa}</th><th class="r">${b.nazwa}</th><th class="r">Zmiana</th></tr></thead>
+            <tbody>${(wiersze.length ? wiersze : [[`${a.nazwa} / ${b.nazwa}`, s1, s0]]).map(([e, x1, x0]) => html`<tr><td>${e}</td><td class="r">${zl(x1)}</td><td class="r">${zl(x0)}</td><td class="r">${procent(zmiana(x1, x0))}</td></tr>`)}</tbody></table>`
+          : P_.length ? wykres : html`<p class="empty">Brak zleceń z kwotą dla tego wyboru.</p>`}</div>
+      </div>
+      <div class="card">
+        <div class="card__head"><span class="card__title">Na co najdłużej czekamy</span><span class="card__sub">czas od końca poprzedniego etapu do końca obecnego · wszystkie zlecenia</span></div>
+        <div class="card__body">${C.length ? html`<table class="tbl is--static"><thead><tr><th>Etap</th><th>Mediana</th><th class="r">Średnio</th><th class="r">Najdłużej</th><th class="r">Pomiarów</th></tr></thead>
+          <tbody>${C.map((c) => html`<tr><td>${c.nazwa}</td><td><span class="belka"><i style=${`width:${(100 * c.mediana) / maxC}%`}></i></span>${opisCzasu(c.mediana)}</td>
+            <td class="r">${opisCzasu(c.srednia)}</td><td class="r">${opisCzasu(c.max)} <small>${c.maxZlecenie}</small></td><td class="r">${c.n}</td></tr>`)}</tbody></table>
+          <p class="note">Godziny zegarowe (z nocami i weekendami) — roboczo. Liczą się tylko etapy, przy których odhaczono też poprzedni.</p>`
+          : html`<p class="empty">Jeszcze brak odhaczonych etapów.</p>`}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
 // ===== Kalendarz terminów (wszystkie role) =====
 const MIESIACE = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"];
-function KalendarzPanel({ db, otworzZlecenie, prog, setProg }) {
+// Nieobecności: urlop / wolne / chorobowe / inne — każdy swoje, admin i menadżer także za innych
+function Nieobecnosci({ nieob, setNieob }) {
+  const za = wolno("terminyUstawienia");
+  const [w, setW] = useState(() => ({ kto: KONTO?.login || "", typ: "urlop", od: dzisISO(), do: dzisISO(), uwagi: "" }));
+  const dzis = dzisISO();
+  const lista = nieob.filter((x) => x.do >= dzis).sort((a, b) => a.od.localeCompare(b.od));
+  const osoby = KONTA.filter((k) => k.rola !== "admin");
+  return html`<section class="group is--open"><div class="group__head"><span class="group__title">Nieobecności</span><span class="group__summary">${lista.length || "brak"}</span></div>
+    <div class="group__body">
+      <div class="grid2">
+        ${za ? html`<${Sel} label="Kto" value=${w.kto} onChange=${(v) => setW({ ...w, kto: v })} options=${[...osoby.map((k) => [k.login, k.imie]), ...(osoby.some((k) => k.login === KONTO?.login) ? [] : [[KONTO?.login || "", KONTO?.imie || ""]])]} />`
+          : html`<label class="f"><span class="f__label">Kto</span><input type="text" value=${KONTO?.imie || ""} readOnly /></label>`}
+        <${Sel} label="Rodzaj" value=${w.typ} onChange=${(v) => setW({ ...w, typ: v })} options=${TYPY_NIEOBECNOSCI.map((t) => [t, t])} />
+        <label class="f"><span class="f__label">Od</span><input type="date" value=${w.od} onInput=${(e) => setW({ ...w, od: e.target.value, do: w.do < e.target.value ? e.target.value : w.do })} /></label>
+        <label class="f"><span class="f__label">Do (włącznie)</span><input type="date" value=${w.do} min=${w.od} onInput=${(e) => setW({ ...w, do: e.target.value })} /></label>
+      </div>
+      <${Txt} label="Uwagi" value=${w.uwagi} placeholder="opcjonalnie" onChange=${(v) => setW({ ...w, uwagi: v })} />
+      <button class="btn" onClick=${() => { setNieob(dodajNieobecnosc(nieob, { ...w, kto: za ? w.kto : KONTO?.login, dodal: KONTO?.login })); setW({ ...w, uwagi: "" }); }}>Dodaj nieobecność</button>
+      ${lista.length > 0 && html`<div class="list">${lista.map((x) => html`<div class="list__item is--static"><span><b>${osobaNazwa(x.kto)}</b> · ${x.typ}<small>${x.od === x.do ? dataKrotka(x.od) : `${dataKrotka(x.od)} – ${dataKrotka(x.do)}`}${x.uwagi ? ` · ${x.uwagi}` : ""}</small></span>
+        ${(za || x.kto === KONTO?.login) && html`<button class="btn is--ghost" onClick=${() => setNieob(usunNieobecnosc(nieob, x.id))}>Usuń</button>`}</div>`)}</div>`}
+    </div></section>`;
+}
+function KalendarzPanel({ db, otworzZlecenie, prog, setProg, nieob, setNieob }) {
   const g = grupyTerminow(db.zlecenia, new Date(), prog);
   const [zgoda, setZgoda] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "brak"));
   return html`<div class="panel__inner">
@@ -932,13 +1126,15 @@ function KalendarzPanel({ db, otworzZlecenie, prog, setProg }) {
     <div class="legenda">${OPIEKUNOWIE_AKT.map((o) => html`<span><${Kropka} ini=${o.ini} />${o.ini} · ${o.imie}</span>`)}</div>
     ${Object.entries(g).filter(([, l]) => l.length).map(([k, l]) => html`<section class="group is--open"><div class="group__head"><span class="group__title">${k}</span><span class="group__summary">${l.length}</span></div>
       <div class="group__body"><div class="list">${l.map(({ z: x }) => html`<button class="list__item" onClick=${() => otworzZlecenie(x.id)}>
-        <span><${Kropka} ini=${x.opiekun} /><b>${x.numer}</b> ${x.nazwa || "bez nazwy"} <${Termin} zl_=${x} /><small>${x.klient || "—"}${(x.etapy || []).length ? ` · etapy ${postep(x.etapy).gotowe}/${postep(x.etapy).wszystkie}` : ""}</small></span></button>`)}</div></div></section>`)}
+        <span><${Kropka} ini=${x.opiekun} /><b>${x.numer}</b> ${x.nazwa || "bez nazwy"} <${Termin} zl_=${x} /><small>${x.klient || "—"}${(x.etapy || []).length ? ` · etapy ${postep(x.etapy).gotowe}/${postep(x.etapy).wszystkie}` : ""}</small><${Krok} zl_=${x} /></span></button>`)}</div></div></section>`)}
     ${!db.zlecenia.some((x) => x.status === "w realizacji") && html`<p class="empty">Brak zleceń w realizacji.</p>`}
+    <${Nieobecnosci} nieob=${nieob} setNieob=${setNieob} />
     ${wolno("terminyUstawienia") && html`<div class="cfg__row"><label>Pilne, gdy do terminu zostało</label><${Num} unit="dni" value=${prog} min=${0} onChange=${(v) => setProg(Math.max(0, Math.round(v)))} /></div>`}
     ${zgoda !== "brak" && html`<p class="note">${zgoda === "granted" ? "Powiadomienia w przeglądarce są włączone — dostaniesz je, gdy aplikacja jest otwarta." : zgoda === "denied" ? "Powiadomienia zablokowane w ustawieniach przeglądarki." : html`<button class="link" onClick=${() => Notification.requestPermission().then(setZgoda)}>Włącz powiadomienia w przeglądarce</button> — o zleceniach pilnych i po terminie.`}</p>`}
   </div>`;
 }
-function KalendarzPodglad({ db, otworzZlecenie, prog }) {
+const osobaNazwa = (kto) => KONTA.find((k) => k.login === kto)?.imie || kto;
+function KalendarzPodglad({ db, otworzZlecenie, prog, nieob }) {
   const dzis = new Date(), dzisS = dzisISO(dzis);
   const miesiace = [0, 1, 2].map((i) => new Date(dzis.getFullYear(), dzis.getMonth() + i, 1));
   const naDzien = {};
@@ -954,7 +1150,9 @@ function KalendarzPodglad({ db, otworzZlecenie, prog }) {
           ${komorki.map((d) => { if (!d) return html`<span></span>`;
             const iso = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
             const lista = naDzien[iso] || [];
-            return html`<div class=${`kal__d${iso === dzisS ? " is--dzis" : ""}${iso < dzisS ? " is--minione" : ""}`}><span class="kal__nr">${d}</span>
+            const sw = swieto(iso), dow = (start + d - 1) % 7, nb = nieobecniWDniu(nieob, iso);
+            return html`<div class=${`kal__d${iso === dzisS ? " is--dzis" : ""}${iso < dzisS ? " is--minione" : ""}${sw ? " is--swieto" : dow >= 5 ? " is--weekend" : ""}`}><span class="kal__nr">${d}${sw && html` <small>${sw}</small>`}</span>
+              ${nb.map((x) => html`<span class=${`kal__n is--${x.typ}`} title=${`${osobaNazwa(x.kto)} — ${x.typ}${x.uwagi ? `: ${x.uwagi}` : ""}`}>${osobaNazwa(x.kto)} · ${x.typ}</span>`)}
               ${lista.map((x) => { const t = stanTerminu(x, dzis, prog); return html`<button class=${`kal__z is--${t.stan === "po terminie" ? "po" : t.stan === "pilne" ? "pilne" : t.stan === "zamkniete" ? "zamkniete" : "ok"}`} style=${`--k:${kolorOp(x.opiekun)}`} title=${`${x.numer} ${x.nazwa || ""} · ${x.klient || ""}`} onClick=${() => otworzZlecenie(x.id)}>${x.numer.split("/")[0]} ${x.nazwa || x.klient || ""}</button>`; })}</div>`; })}
         </div></div></div>`; })}</div>
   </div>`;
@@ -1162,7 +1360,7 @@ function Cenniki({ C, setC, reset }) {
 function App({ konto, onWyloguj }) {
   KONTO = konto;
   const [view, setViewRaw] = useState(() => (moze(konto, "wycena") ? "wycena" : "zlecenia"));
-  const WIDOKI = { wycena: "wycena", zlecenia: "zlecenia", kalendarz: "kalendarz", magazyn: "magazyn", maszyny: "maszyny", cenniki: "cenniki" };
+  const WIDOKI = { wycena: "wycena", zlecenia: "zlecenia", kalendarz: "kalendarz", raporty: "raporty", magazyn: "magazyn", maszyny: "maszyny", cenniki: "cenniki" };
   const setView = (v) => setViewRaw(moze(konto, WIDOKI[v] || v) ? v : "zlecenia");
   const [z, setZ] = useState(() => {
     const w = merge(zlecenieDomyslne(), store.get("kk.zlecenie", null));
@@ -1178,10 +1376,14 @@ function App({ konto, onWyloguj }) {
   const [opiekunowie, setOpiekunowieRaw] = useState(() => store.get("kk.opiekunowie", null) || clone(OPIEKUNOWIE));
   const setOpiekunowie = (l) => { setOpiekunowieRaw(l); store.set("kk.opiekunowie", l); };
   // Zapisane wcześniej listy nie miały kolorów — uzupełniamy z domyślnych (po inicjałach)
-  OPIEKUNOWIE_AKT = opiekunowie.map((o) => ({ ...o, kolor: o.kolor || OPIEKUNOWIE.find((d) => d.ini === o.ini)?.kolor || "" }));
+  const STARE = { "#2f5fd0": "#257de0", "#c2387a": "#ee7fac", "#1f8a5b": "#008a17", "#7a4fd6": "#6a4ce2", "#0e8aa0": "#00b894", "#c27a00": "#f2a600" };
+  OPIEKUNOWIE_AKT = opiekunowie.map((o) => ({ ...o, kolor: STARE[o.kolor] || o.kolor || OPIEKUNOWIE.find((d) => d.ini === o.ini)?.kolor || "" }));
   const [prog, setProgRaw] = useState(() => store.get("kk.terminy", null)?.prog ?? TERMINY.prog);
   const setProg = (v) => { setProgRaw(v); store.set("kk.terminy", { prog: v }); };
   PROG = prog;
+  const [nieob, setNieobRaw] = useState(() => store.get("kk.nieobecnosci", []));
+  const setNieob = (l) => { setNieobRaw(l); store.set("kk.nieobecnosci", l); };
+  const [rapF, setRapF] = useState({ rodzaj: "miesiac", przes: 0, wg: "przyjecia", opiekun: konto.ini || "" });
   const [C, setCRaw] = useState(() => merge(clone(CENNIK), store.get("kk.cennik", null)));
   const [newVersion, setNewVersion] = useState(false);
   // Magazyn: kartoteka papierów, ruchy i zlecenia — na razie w tej przeglądarce (wspólna baza w kolejnym etapie)
@@ -1234,6 +1436,7 @@ function App({ konto, onWyloguj }) {
     <nav class="nav">
       ${moze(konto, "wycena") && html`<button class=${view === "wycena" ? "is--on" : ""} onClick=${() => setView("wycena")}>Wycena</button>`}
       <button class=${view === "zlecenia" ? "is--on" : ""} onClick=${() => setView("zlecenia")}>Zlecenia <small>${aktywne || ""}</small></button>
+      ${moze(konto, "raporty") && html`<button class=${view === "raporty" ? "is--on" : ""} onClick=${() => setView("raporty")}>Raporty</button>`}
       <button class=${view === "kalendarz" ? "is--on" : ""} onClick=${() => setView("kalendarz")}>Kalendarz ${alarmy(db.zlecenia, new Date(), prog).length > 0 && html`<small class="is--alarm">${alarmy(db.zlecenia, new Date(), prog).length}</small>`}</button>
       ${moze(konto, "magazyn") && html`<button class=${view === "magazyn" ? "is--on" : ""} onClick=${() => setView("magazyn")}>Magazyn papieru</button>`}
       ${(moze(konto, "maszyny") || moze(konto, "cenniki")) && html`<span class="nav__label">Ustawienia</span>`}
@@ -1246,11 +1449,13 @@ function App({ konto, onWyloguj }) {
       ${view === "wycena" && html`<${Zlecenie} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
       ${view === "maszyny" && html`<${Maszyny} M=${M} setM=${setM} reset=${() => { setMRaw(clone(MASZYNY)); store.set("kk.maszyny", null); }} />`}
       ${view === "cenniki" && html`<${Cenniki} C=${C} setC=${setC} reset=${() => { setCRaw(clone(CENNIK)); store.set("kk.cennik", null); }} />`}
-      ${view === "kalendarz" && html`<${KalendarzPanel} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} setProg=${setProg} />`}
+      ${view === "kalendarz" && html`<${KalendarzPanel} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} setProg=${setProg} nieob=${nieob} setNieob=${setNieob} />`}
+      ${view === "raporty" && html`<${RaportyPanel} db=${db} f=${rapF} setF=${setRapF} />`}
       ${view === "zlecenia" && html`<${ZleceniaPanel} db=${db} sel=${selZl} setSel=${setSelZl} opiekunowie=${opiekunowie} setOpiekunowie=${setOpiekunowie} />`}
       ${view === "magazyn" && html`<${MagazynPanel} db=${db} setDb=${setDb} f=${magF} setF=${setMagF} seg=${magSeg} setSeg=${setMagSeg} edytuj=${magEdit} setEdytuj=${setMagEdit} reset=${() => setDb(bazaStartowa(PAPIERY_PRZYKLADOWE, STANY_STARTOWE))} />`}
     </main>
-    ${view === "kalendarz" ? html`<${KalendarzPodglad} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} />`
+    ${view === "kalendarz" ? html`<${KalendarzPodglad} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} nieob=${nieob} />`
+      : view === "raporty" ? html`<${RaportyPodglad} db=${db} f=${rapF} />`
       : view === "zlecenia" ? html`<${ZleceniePodglad} db=${db} setDb=${setDb} id=${selZl} />`
       : view === "magazyn" ? html`<${MagazynPodglad} db=${db} setDb=${setDb} f=${magF} seg=${magSeg} otworzZlecenie=${otworzZlecenie} edytuj=${magEdit} setEdytuj=${setMagEdit} />`
       : html`<${Podglad} z=${z} up=${up} M=${M} C=${C} mag=${{ db, setDb, otworzZlecenie }} />`}

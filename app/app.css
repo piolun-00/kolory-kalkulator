@@ -322,3 +322,45 @@ input.mini.is--ini { width: 64px; text-transform: uppercase; }
 .alarm__z .kropka { margin-top: 4px; }
 input[type=date] { border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 6px 8px; width: 100%; }
 input[type=date].mini { width: auto; }
+
+/* Wyszukiwarka, następny krok, okno zakończenia */
+.szukaj input { width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 8px 10px; }
+.szukaj input:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
+.krok { display: block; margin-top: 4px; font-size: 12px; color: var(--fg); }
+.krok small { color: var(--muted); font-size: 12px; }
+.krok.is--czeka { color: var(--warn); }
+.modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(17,17,17,.35); padding: 24px; }
+.modal__box { width: min(520px, 100%); max-height: calc(100vh - 48px); overflow: auto; display: grid; gap: 12px; padding: 22px; background: var(--panel); border-radius: 2px; box-shadow: 0 18px 50px rgba(0,0,0,.2); }
+.modal__title { margin: 0; font-size: 18px; font-weight: 500; }
+
+/* Raporty */
+.okres { display: flex; align-items: center; gap: 8px; }
+.okres b { font-weight: 500; min-width: 120px; text-align: center; }
+.osoby { display: grid; gap: 6px; }
+.osoba { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; }
+.osoba.is--on { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.osoba b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.osoba small { grid-column: 1 / -1; color: var(--muted); }
+.wykres { position: relative; }
+.wykres svg { width: 100%; height: auto; display: block; touch-action: none; }
+.wykres__grid { stroke: var(--line); stroke-width: 1; }
+.wykres__os { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.wykres__lab { font-size: 11px; fill: var(--muted); }
+.wykres__lab.is--b { fill: var(--fg); font-weight: 500; }
+.wykres__celownik { stroke: var(--fg); stroke-width: 1; opacity: .35; }
+.wykres__tip { position: absolute; top: 4px; transform: translateX(-50%); pointer-events: none; display: grid; gap: 3px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.08); border-radius: 2px; font-size: 12px; white-space: nowrap; }
+.wykres__tip > span:first-child { color: var(--muted); }
+.wykres__tip i { display: inline-block; width: 10px; height: 2px; margin-right: 6px; vertical-align: 3px; }
+.wykres__tip b { font-weight: 500; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.legend i.is--line { width: 14px; height: 2px; border: 0; vertical-align: 3px; }
+.legend i.is--dash { background: repeating-linear-gradient(90deg, #9c9c9c 0 5px, transparent 5px 8px); }
+.belka { display: inline-block; width: 90px; height: 6px; margin-right: 8px; background: var(--soft); border-radius: 3px; overflow: hidden; vertical-align: 1px; }
+.belka i { display: block; height: 100%; background: var(--fg); border-radius: 3px; }
+/* Kalendarz: święta, weekendy, nieobecności */
+.kal__d.is--weekend { background: #fafaf8; }
+.kal__d.is--swieto { background: #fdf0ee; }
+.kal__d.is--swieto .kal__nr { color: var(--danger); }
+.kal__nr small { font-size: 10px; display: block; line-height: 1.2; }
+.kal__n { display: block; font-size: 10.5px; padding: 1px 5px; border-radius: 1px; background: #eeeeea; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kal__n.is--chorobowe { background: #f3eefc; color: #5b45b8; }
+.list__item.is--static { cursor: default; }

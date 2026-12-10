@@ -144,3 +144,29 @@ test("Zużycie w trakcie: pocięto N arkuszy z bufora (nie więcej niż jest w b
   db = zuzyjZBufora(db, id, JB, 99);
   assert.equal(stanBufora(db, id, JB), 0);
 });
+
+test("Przywrócenie zakończonego zlecenia: ruchy odwrotne, bufor i magazyn jak przed zamknięciem", async () => {
+  const { przywrocZlecenie } = await import("../engine/magazyn.js");
+  let { db, id } = utworzZlecenie(start(), { nazwa: "X", pozycje: [{ papierId: JB, potrzeba: 10 }] });
+  const magPrzed = stanMagazynu(db, JB), bufPrzed = stanBufora(db, id, JB);
+  db = zakonczZlecenie(db, id, { [JB]: 4 }, "asia");
+  assert.equal(stanBufora(db, id, JB), 0);
+  assert.equal(stanMagazynu(db, JB), magPrzed + 4);
+  db = przywrocZlecenie(db, id, "asia");
+  const z = db.zlecenia.find((x) => x.id === id);
+  assert.equal(z.status, "w realizacji");
+  assert.equal(stanBufora(db, id, JB), bufPrzed);
+  assert.equal(stanMagazynu(db, JB), magPrzed);
+  assert.deepEqual(z.historia.map((h) => h.opis).slice(-2), ["Zakończono zlecenie (zostało: 4 ark.)", "Przywrócono zlecenie (było: zakończone)"]);
+  // i można zakończyć ponownie
+  db = zakonczZlecenie(db, id, { [JB]: 2 });
+  assert.equal(stanMagazynu(db, JB), magPrzed + 2);
+});
+
+test("Przywrócenie anulowanego zlecenia: papier wraca do bufora", async () => {
+  const { przywrocZlecenie } = await import("../engine/magazyn.js");
+  let { db, id } = utworzZlecenie(start(), { nazwa: "X", pozycje: [{ papierId: JB, potrzeba: 10 }] });
+  const bufPrzed = stanBufora(db, id, JB);
+  db = przywrocZlecenie(anulujZlecenie(db, id), id);
+  assert.equal(stanBufora(db, id, JB), bufPrzed);
+});

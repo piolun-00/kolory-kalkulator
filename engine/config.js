@@ -37,8 +37,10 @@ export const MASZYNY = {
 // Opiekunowie zleceń (osoba wyceniająca): inicjały trafiają do numeru zlecenia, np. 007/MP/Wizytówki.
 // Lista edytowalna w zakładce „Zlecenia”.
 // Każdy opiekun ma własny kolor — rozróżnia zlecenia w kalendarzu i na liście.
-export const OPIEKUNOWIE = [{ ini: "MP", imie: "Mateusz", kolor: "#2f5fd0" }, { ini: "AKK", imie: "Asia", kolor: "#c2387a" }];
-export const KOLORY_OPIEKUNOW = ["#2f5fd0", "#c2387a", "#1f8a5b", "#7a4fd6", "#c27a00", "#0e8aa0", "#8a5a3c", "#4b4b46"];
+// Paleta sprawdzona walidatorem (rozróżnialna także przy zaburzeniach widzenia barw, w tej kolejności); bez czerwieni
+// i pomarańczu — te są zarezerwowane dla „po terminie” i „pilne”.
+export const OPIEKUNOWIE = [{ ini: "MP", imie: "Mateusz", kolor: "#257de0" }, { ini: "AKK", imie: "Asia", kolor: "#ee7fac" }];
+export const KOLORY_OPIEKUNOW = ["#257de0", "#ee7fac", "#008a17", "#6a4ce2", "#00b894", "#f2a600"];
 
 // Terminy realizacji: „pilne”, gdy do terminu zostało ≤ prog dni (ROBOCZO 3, dni kalendarzowe).
 export const TERMINY = { prog: 3 };

@@ -166,37 +166,63 @@ export function cofnijDostawe(db, zlecenieId, papierId) {
 
 // Koniec zlecenia: to, co zostało (np. +6 ark.), wraca do magazynu wewnętrznego; reszta bufora = zużycie.
 // zostalo: { [papierId]: liczba }
-export function zakonczZlecenie(db, zlecenieId, zostalo = {}) {
+// Zakończenie: „zostało N” wraca do magazynu wewnętrznego, reszta bufora liczy się jako zużyta.
+// Ruchy zamknięcia dostają wspólny znacznik `akcja` — dzięki temu zamknięcie można cofnąć ruchami odwrotnymi.
+export function zakonczZlecenie(db, zlecenieId, zostalo = {}, kto = "") {
   const n = kopia(db);
   const z = n.zlecenia.find((x) => x.id === zlecenieId);
-  if (!z || z.status === "zakończone") return n;
+  if (!z || z.status !== "w realizacji") return n;
+  const akcja = nid("zamk");
   const ids = new Set([...z.pozycje.map((p) => p.papierId), ...Object.keys(zostalo)]);
   for (const papierId of ids) {
     const wBuforze = stanBufora(n, zlecenieId, papierId);
     const zwrot = Math.max(0, Math.round(zostalo[papierId] || 0));
-    if (wBuforze) ruch(n, { segment: "bufor", papierId, ilosc: -wBuforze, typ: "zuzycie", zlecenieId, opis: `Zamknięcie bufora — ${z.numer}` });
-    if (zwrot) ruch(n, { segment: "magazyn", papierId, ilosc: zwrot, typ: "zwrot", zlecenieId, opis: `Zostało po ${z.numer}` });
+    if (wBuforze) ruch(n, { segment: "bufor", papierId, ilosc: -wBuforze, typ: "zuzycie", zlecenieId, akcja, opis: `Zamknięcie bufora — ${z.numer}` });
+    if (zwrot) ruch(n, { segment: "magazyn", papierId, ilosc: zwrot, typ: "zwrot", zlecenieId, akcja, opis: `Zostało po ${z.numer}` });
     const p = z.pozycje.find((x) => x.papierId === papierId);
     if (p) { p.zuzyto = Math.max(0, wBuforze - zwrot); p.zwrot = zwrot; }
   }
   z.status = "zakończone";
   z.zakonczone = teraz();
+  z.akcjaZamkniecia = akcja;
+  (z.historia ||= []).push({ data: teraz(), kto, opis: `Zakończono zlecenie${[...ids].some((i) => zostalo[i] > 0) ? ` (zostało: ${[...ids].filter((i) => zostalo[i] > 0).map((i) => `${zostalo[i]} ark.`).join(", ")})` : ""}` });
   return n;
 }
 
 // Anulowanie zlecenia: cały bufor wraca do magazynu wewnętrznego
-export function anulujZlecenie(db, zlecenieId) {
+export function anulujZlecenie(db, zlecenieId, kto = "") {
   const n = kopia(db);
   const z = n.zlecenia.find((x) => x.id === zlecenieId);
   if (!z || z.status !== "w realizacji") return n;
+  const akcja = nid("zamk");
   for (const p of z.pozycje) {
     const wBuforze = stanBufora(n, zlecenieId, p.papierId);
     if (wBuforze) {
-      ruch(n, { segment: "bufor", papierId: p.papierId, ilosc: -wBuforze, typ: "anulowanie", zlecenieId, opis: `Anulowanie — ${z.numer}` });
-      ruch(n, { segment: "magazyn", papierId: p.papierId, ilosc: wBuforze, typ: "anulowanie", zlecenieId, opis: `Powrót z bufora — ${z.numer}` });
+      ruch(n, { segment: "bufor", papierId: p.papierId, ilosc: -wBuforze, typ: "anulowanie", zlecenieId, akcja, opis: `Anulowanie — ${z.numer}` });
+      ruch(n, { segment: "magazyn", papierId: p.papierId, ilosc: wBuforze, typ: "anulowanie", zlecenieId, akcja, opis: `Powrót z bufora — ${z.numer}` });
     }
   }
   z.status = "anulowane";
+  z.akcjaZamkniecia = akcja;
+  (z.historia ||= []).push({ data: teraz(), kto, opis: "Anulowano zlecenie" });
+  return n;
+}
+
+// Przywrócenie zakończonego / anulowanego zlecenia („kliknąłem przez przypadek”): każdy ruch zamknięcia dostaje ruch
+// odwrotny (typ „cofniecie”) — bufor i magazyn wracają do stanu sprzed zamknięcia, historia zostaje.
+export function przywrocZlecenie(db, zlecenieId, kto = "") {
+  const n = kopia(db);
+  const z = n.zlecenia.find((x) => x.id === zlecenieId);
+  if (!z || z.status === "w realizacji") return n;
+  const akcja = z.akcjaZamkniecia;
+  // Zlecenia zamknięte przed tą wersją nie mają znacznika — bierzemy ruchy zamknięcia po opisie
+  const zamkniecia = n.ruchy.filter((r) => r.zlecenieId === zlecenieId && (akcja ? r.akcja === akcja : r.typ === "zwrot" || r.typ === "anulowanie" || (r.typ === "zuzycie" && /^Zamknięcie bufora/.test(r.opis))));
+  for (const r of zamkniecia) ruch(n, { segment: r.segment, papierId: r.papierId, ilosc: -r.ilosc, typ: "cofniecie", zlecenieId, opis: `Przywrócenie zlecenia — ${z.numer}` });
+  for (const p of z.pozycje) { delete p.zuzyto; delete p.zwrot; }
+  const bylo = z.status;
+  z.status = "w realizacji";
+  delete z.zakonczone; delete z.akcjaZamkniecia;
+  (z.historia ||= []).push({ data: teraz(), kto, opis: `Przywrócono zlecenie (było: ${bylo})` });
   return n;
 }
 
