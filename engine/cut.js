@@ -414,7 +414,7 @@ function metryki(z, M, arkusz, k, g, cyfraInfo, B = blokiSciezki(z, Number.isFin
     id: `${k.fw}x${k.fh}-${k.nx}x${k.ny}${k.urot ? "r" : ""}${k.standard ? "-std" : ""}${K ? `-k${K.n}x${K.m}` : ""}`,
     formatka: { w: k.fw, h: k.fh, nx: k.nx, ny: k.ny, uw: k.uw, uh: k.uh, uzytkow: upf, jednostek: k.nx * k.ny, naJednostke: naJedn, urot: !!k.urot,
       standard: k.standard, netto: !!k.netto, gap: k.gap ?? 3, margin: k.margin ?? 0 },
-    bloki: B?.poziomy?.length ? B.poziomy.map((p) => ({ krok: p.krok.id, typ: p.krok.typ, nx: p.nx, ny: p.ny, uw: p.uw, uh: p.uh, w: p.w, h: p.h, n: p.n, gap: p.gap, gapWewn: p.gapWewn, kolor: p.kolor })) : null,
+    bloki: B?.poziomy?.length ? B.poziomy.map((p) => ({ krok: p.krok.id, typ: p.krok.typ, nx: p.nx, ny: p.ny, uw: p.uw, uh: p.uh, w: p.w, h: p.h, n: p.n, gap: p.gap, gapWewn: p.gapWewn, spad: p.spad, kolor: p.kolor })) : null,
     cyfra: cyfraInfo,
     uklad: g.placements,
     kanapki,

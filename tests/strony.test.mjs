@@ -69,3 +69,16 @@ test("Foliowanie na awersie i rewersie (bez kaszerowania) = jedno foliowanie dwu
   assert.deepEqual(F.map((k) => k.strony), [2]);
   assert.match(policz(z).pozycje.find((p) => p.id === "foliowanie").label, /dwustronne/);
 });
+
+test("Formatka technologii ma własny spad naokoło (domyślnie 3 mm) — między formatkami 2 × spad", async () => {
+  const { bloki } = await import("../engine/sciezka.js");
+  const k = nowyKrok("tloczenie", { zakladka: "A" });
+  const z = { ...baza(), sciezka: [{ ...k, blok: { ...k.blok, on: true } }] };
+  const B = bloki(z);
+  assert.deepEqual([B.top.w, B.top.h, B.top.spad, B.top.gap], [183, 50, 3, 6]);
+  const z2 = { ...z, sciezka: [{ ...z.sciezka[0], blok: { ...z.sciezka[0].blok, spad: 5 } }] };
+  assert.deepEqual([bloki(z2).top.spad, bloki(z2).top.gap], [5, 10]);
+  // stara wycena bez pola spad: rozcinka 6 → spad 3
+  const z3 = { ...z, sciezka: [{ ...z.sciezka[0], blok: { on: true, nx: 2, ny: 1, orient: "poziom", rozcinka: 6, wewn: null } }] };
+  assert.equal(bloki(z3).top.spad, 3);
+});

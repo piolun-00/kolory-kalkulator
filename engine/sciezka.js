@@ -52,7 +52,8 @@ export const kolorTechnologii = (typ) => {
   return typeof k === "number" ? KOLORY_TECHNOLOGII.paleta[k] : k === "ciecie" ? KOLORY_TECHNOLOGII.ciecie : KOLORY_TECHNOLOGII.inne;
 };
 export const nazwaKroku = (k) => TYPY[k.typ]?.nazwa || k.typ;
-export const BLOK_DOMYSLNY = { on: false, nx: 2, ny: 1, orient: "poziom", rozcinka: 6, wewn: null };
+// spad (Radek 17.12.2026): każda formatka technologii ma własny spad naokoło (domyślnie 3 mm) — między formatkami 2 × spad
+export const BLOK_DOMYSLNY = { on: false, nx: 2, ny: 1, orient: "poziom", rozcinka: 6, wewn: null, spad: 3 };
 const kopia = (o) => JSON.parse(JSON.stringify(o));
 let licznikId = 0;
 const nowyId = (typ) => `${typ}-${Date.now().toString(36)}${(licznikId++).toString(36)}`;
@@ -165,7 +166,9 @@ export function bloki(z, rozcinkaUzytkow = Number.isFinite(z.rozcinka) ? z.rozci
     // odstęp w środku: ustawiony w formatce technologii albo domyślny (spady użytku / odstęp formatek głębszej technologii)
     const gw = Number.isFinite(b.wewn) ? b.wewn : unit.gap;
     const w = nx * uw + (nx - 1) * gw, h = ny * uh + (ny - 1) * gw;
-    const poz = { krok: k, nx, ny, uw, uh, obrot, w, h, n: unit.n * nx * ny, gap: Number.isFinite(b.rozcinka) ? b.rozcinka : BLOK_DOMYSLNY.rozcinka,
+    // spad formatki naokoło: zapisany wprost (nowe wyceny) albo połowa dawnej rozcinki między formatkami (stare wyceny)
+    const spad = Number.isFinite(b.spad) ? b.spad : (Number.isFinite(b.rozcinka) ? b.rozcinka : BLOK_DOMYSLNY.rozcinka) / 2;
+    const poz = { krok: k, nx, ny, uw, uh, obrot, w, h, n: unit.n * nx * ny, spad, gap: 2 * spad,
       gapWewn: gw, gapWewnDomyslny: unit.gap, uzRot: unit.uzRot !== obrot, kolor: kolorTechnologii(k.typ), wewn: unit.krok ? unit : null };
     poziomy.unshift(poz);
     unit = poz;

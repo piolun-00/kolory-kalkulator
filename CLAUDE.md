@@ -93,6 +93,14 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   także na arkuszu (`wnetrzeFormatki`, `koloryImpozycji`, `LegendaRzutu`). Pod rzutem „Poziomy impozycji — co z czego
   powstaje” (`PoziomyImpozycji`): kanapka → formatka druku → formatki technologii → pojedynczy użytek (netto + spady),
   każdy osobno z wymiarem i liczbą użytków.
+- IMPOZYCJA KROK PO KROKU (Radek 17.12.2026): każda formatka technologii ma WŁASNY SPAD naokoło (`blok.spad`, domyślnie
+  3 mm, pole „Spad formatki naokoło”; między formatkami 2 × spad; stare wyceny: spad = rozcinka / 2). Linie cięcia
+  (kreska-kropka) na każdym etapie: arkusz → formatki / kanapki, formatka druku → formatki technologii (po zewnętrznej
+  krawędzi spadu, styk = jedno cięcie) albo użytki, formatka technologii → obcięcie spadu + cięcie na jednostki.
+  „Impozycja krok po kroku” (`PoziomyImpozycji`): numerowane kroki z rysunkiem, co się dzieje i ile cięć.
+  Przełączniki nad rzutem (`PrzelacznikiRzutu`, stan w `kk.rzut`): linie cięcia + każda technologia pokaż / ukryj.
+  Napisy na użytkach (`etykietyUzytkow`): Awers / Rewers (wg otwartej zakładki) albo nazwy wzorów na ich miejscach
+  (cyfra: z rozkładu wzorów, wolne miejsca puste).
 - NAZEWNICTWO (Radek 17.12.2026): w interfejsie „WZÓR” (nie „wariant”) — „Czy produkt ma kilka wzorów?”, zakładki Wzór 1…N,
   „+ Wzór”, „Powiel wzór”. W kodzie pola zostają (`wzoryLista`, `k.wariant`, `warianty.js`). Alternatywy dla klienta to
   nadal „opcje oferty”. Stare pole „Wzory (równy podział)” widać tylko w starych wycenach (z.wzory > 1).

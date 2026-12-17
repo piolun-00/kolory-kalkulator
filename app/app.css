@@ -575,3 +575,23 @@ input[type=date].mini { width: auto; }
 .blok__axb span { color: var(--muted); }
 .blok__podglad { display: flex; gap: 12px; align-items: center; }
 .blok__mini { flex: none; width: 72px; height: 56px; background: #fff; border-radius: 2px; padding: 4px; }
+/* Przełączniki rzutu: linie cięcia + technologie (pokaż / ukryj), zarazem legenda */
+.rzut-przel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
+.rzut-przel__btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; color: var(--muted); }
+.rzut-przel__btn.is--on { color: var(--fg); border-color: var(--fg); }
+.rzut-przel__btn i, .rzut-przel__info i { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--k, #111); border-radius: 1px; }
+.rzut-przel__btn:not(.is--on) i { opacity: .35; }
+.rzut-przel__btn i.is--kan { border-style: dashed; width: 14px; }
+.rzut-przel__btn i.is--ciecie { border: 0; height: 0; width: 16px; border-top: 1.5px dashed #111; }
+.rzut-przel__info { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.rzut-przel__info i.is--uz { background: #f0f0ec; border: 1px solid rgba(17,17,17,.5); }
+.rzut-przel__info i.is--grain { border: 0; height: 0; width: 14px; border-top: 1px solid #111; }
+/* Impozycja krok po kroku */
+.kroki-imp { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.kroki-imp__el { display: grid; gap: 8px; align-content: start; }
+.kroki-imp__rys { height: 170px; display: flex; align-items: center; justify-content: center; background: var(--soft); border-radius: 2px; padding: 10px; border-top: 3px solid var(--k); }
+.kroki-imp__rys svg { max-width: 100%; max-height: 150px; width: auto; height: 100%; }
+.kroki-imp__opis { display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; row-gap: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.kroki-imp__nr { grid-row: span 2; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--bg, #fff); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.kroki-imp__opis b { color: var(--fg); font-weight: 500; display: flex; gap: 6px; align-items: flex-start; }
+.kroki-imp__opis b i { flex: none; width: 10px; height: 10px; margin-top: 3px; border: 2px solid; border-radius: 1px; }
