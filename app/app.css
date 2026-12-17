@@ -439,7 +439,7 @@ input[type=date].mini { width: auto; }
 .sciezka li .krok__akcje { margin-left: auto; padding: 0; }
 .warn.ilosci { display: grid; gap: 8px; }
 .warianty-tbl tr { cursor: pointer; }
-.podsum { display: grid; grid-template-columns: minmax(120px, 42%) 1fr; gap: 16px; align-items: start; padding-top: 10px; border-top: 1px solid var(--line); }
+.podsum { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .podsum__rys { margin: 0; }
 .podsum__rys svg { width: 100%; height: auto; max-height: 260px; }
 .podsum__dane { display: grid; gap: 8px; }
@@ -460,3 +460,21 @@ input[type=date].mini { width: auto; }
 .krok__tytul { user-select: none; }
 .krok__tytul:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 .sciezka li .link { cursor: pointer; }
+
+/* Uproszczenie (17.12.2026): chowany boczny pasek, „Więcej”, zwijane karty podglądu */
+.app.is--navzw { grid-template-columns: 0 480px 1fr; }
+.app.is--navzw .nav { display: none; }
+.top__menu { background: none; border: 1px solid var(--line); border-radius: 2px; width: 30px; height: 30px; cursor: pointer; font: inherit; color: var(--fg); margin-right: 12px; flex: none; }
+.top__menu:hover { border-color: var(--fg); }
+.wiecej { display: grid; gap: 10px; }
+.wiecej__btn { justify-self: start; display: inline-flex; gap: 8px; align-items: baseline; background: none; border: 0; padding: 2px 0; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.wiecej__btn span { display: inline-block; width: 10px; color: var(--fg); }
+.wiecej__btn:hover { color: var(--fg); }
+.wiecej__body { display: grid; gap: 12px; padding-left: 18px; border-left: 1px solid var(--line); }
+.card__head--btn { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.card.is--zw .card__head { border-bottom: 0; }
+.warianty { padding: 8px 12px; }
+.warianty__chips { align-items: center; }
+.warianty__nr { margin-right: 8px; font-size: 13px; }
+.warianty__por { margin-left: auto; }
+.podblok__head:only-child { border-bottom: 0; padding-bottom: 0; }

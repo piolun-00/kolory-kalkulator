@@ -81,7 +81,13 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   dla „po terminie” / „pilne”).
 - `engine/produkcja.js` — etapy produkcji z technologii (papier → cięcie → [kaszerowanie] → druk → wykończenie → cięcie
   na użytki → pakowanie/wysyłka), ROBOCZE; w zleceniu `etapy[]` z `gotowe: {kto, data}` i `historia[]`.
-- `app/app.js` — 3 kolumny: nawigacja · formularz · podgląd (rzut cięcia SVG, matryca decyzji, wycena, karta cięcia).
+- `app/app.js` — 3 kolumny: nawigacja (CHOWANA, `kk.navZw`) · formularz · podgląd (rzut cięcia SVG, wycena, tekst, papier;
+  układy cięcia i karta cięcia — zwijane karty `KartaZw`, domyślnie zwinięte, stan w `kk.karty`).
+- UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”): konfiguracja i specyfikacja
+  w JEDNEJ zakładce (Specyfikacja | Awers), potem Rewers i warianty. Na wierzchu: nazwa, klient, format, nakład,
+  kaszerowany / warianty, format druku + krótkie podsumowanie, papier (arkusz, włókno, gramatura, cena), technologie.
+  Reszta pod „Więcej” (`Wiecej`, stan w `kk.wiecej`): produkt/opiekun/termin/materiały, spady/włókno/wzory, dobór
+  automatyczny/margines/siatka, grubość/zwyżka/liczę po, cała ścieżka (przy kaszerowaniu / wariantach), uwagi i wysyłka.
 - Formularz = 5 zwijanych ETAPÓW (10.12.2026, stan w `kk.etapy`, „Zwiń / Rozwiń wszystkie”): Etap 1 Użytek (A informacje
   wstępne: nazwa, klient, produkt, opiekun, termin, materiały · B format i nakład) · Etap 2 Papier (A arkusz, z którego drukuję ·
   B arkusz, który kupuję i tnę · C kaszerowanie + papier 2) · Etap 3 Uszlachetnienia (cyfra, sito, tłoczenie, letterpress,
