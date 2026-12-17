@@ -569,3 +569,9 @@ input[type=date].mini { width: auto; }
 .poziomy__el figcaption b i { flex: none; width: 10px; height: 10px; margin-top: 2px; border: 2px solid; border-radius: 1px; }
 .poziomy__strz { align-self: center; margin-top: -40px; color: var(--muted); }
 .legend .is--pas i { border-color: var(--k); border-style: solid; box-shadow: inset 0 0 0 2px var(--k2); }
+.blok__uklad { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.blok__axb { display: flex; align-items: center; gap: 6px; }
+.blok__axb input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 2px; padding: 9px 10px; font: inherit; background: var(--panel); }
+.blok__axb span { color: var(--muted); }
+.blok__podglad { display: flex; gap: 12px; align-items: center; }
+.blok__mini { flex: none; width: 72px; height: 56px; background: #fff; border-radius: 2px; padding: 4px; }

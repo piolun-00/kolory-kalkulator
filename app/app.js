@@ -322,22 +322,34 @@ function BlokKroku({ z, k, set }) {
   const B = blokiSciezki(z);
   const i = B.poziomy.findIndex((p) => p.krok.id === k.id), poz = B.poziomy[i];
   const pb = (patch) => set({ ...k, blok: { ...b, ...patch } });
+  // Układ (Radek 17.12.2026): „ustawiasz formatkę 2 × 1 i kierunek” — bez dublujących się pól pion / poziom.
+  // a × b = użytki w układzie formatki; kierunek obraca całą formatkę (pionowo = siatka b × a z obróconymi użytkami).
+  const ua = b.orient === "pion" ? b.ny : b.nx, ub = b.orient === "pion" ? b.nx : b.ny;
+  const ustawUklad = (a, bb, orient) => pb(orient === "pion" ? { nx: bb, ny: a, orient } : { nx: a, ny: bb, orient });
   const jedn = poz?.wewn ? `formatka: ${TYPY[poz.wewn.krok.typ].nazwa.toLowerCase()} (${poz.wewn.n} uż.)` : `użytek ${mm(z.uzytek.w)} × ${mm(z.uzytek.h)}`;
   return html`<div class="blok">
     <${Check} label="Własna formatka technologii" checked=${!!b.on} onChange=${(v) => pb({ on: v })}
       note="impozycja w impozycji" />
     ${b.on && html`
+      <div class="blok__uklad">
+        <label class="f"><span class="f__label">Układ (użytki)</span>
+          <span class="blok__axb">
+            <input type="number" min="1" value=${ua} aria-label="Użytki wzdłuż" onInput=${(e) => ustawUklad(Math.max(1, Math.round(+e.target.value || 1)), ub, b.orient)} />
+            <span>×</span>
+            <input type="number" min="1" value=${ub} aria-label="Użytki w poprzek" onInput=${(e) => ustawUklad(ua, Math.max(1, Math.round(+e.target.value || 1)), b.orient)} />
+          </span></label>
+        <${Seg} label="Kierunek" value=${b.orient} options=${[["poziom", "Poziomo"], ["pion", "Pionowo"]]} onChange=${(v) => ustawUklad(ua, ub, v)} />
+      </div>
       <div class="grid2">
-        <${Num} label="W poziomie" value=${b.nx} min=${1} onChange=${(v) => pb({ nx: Math.max(1, Math.round(v)) })} />
-        <${Num} label="W pionie" value=${b.ny} min=${1} onChange=${(v) => pb({ ny: Math.max(1, Math.round(v)) })} />
         <${Num} label="Rozcinka w środku" unit="mm" value=${Number.isFinite(b.wewn) ? b.wewn : poz?.gapWewnDomyslny ?? z.rozcinka}
           onChange=${(v) => pb({ wewn: v })} hint=${Number.isFinite(b.wewn) ? "między użytkami w formatce" : "między użytkami — domyślnie spady"} />
         <${Num} label="Między formatkami" unit="mm" value=${b.rozcinka} onChange=${(v) => pb({ rozcinka: v })} hint="rozcinka na formatce druku" />
       </div>
-      <${Seg} label="Położenie jednostek" value=${b.orient} options=${[["poziom", "Poziomo"], ["pion", "Pionowo"]]} onChange=${(v) => pb({ orient: v })} />
-      ${poz && html`<p class="f__hint"><b>${mm(poz.w)} × ${mm(poz.h)} mm · ${poz.n} uż.</b> — ${poz.nx} × ${poz.ny} × ${jedn}. ${i === 0
+      ${poz && html`<div class="blok__podglad"><svg class="blok__mini" viewBox=${`-2 -2 ${poz.w + 4} ${poz.h + 4}`} aria-hidden="true">
+          ${Array.from({ length: poz.nx * poz.ny }, (_, q) => { const ix = q % poz.nx, iy = Math.floor(q / poz.nx); return html`<rect x=${ix * (poz.uw + poz.gapWewn)} y=${iy * (poz.uh + poz.gapWewn)} width=${poz.uw} height=${poz.uh} fill="#f0f0ec" stroke="#111" stroke-opacity=".5" vector-effect="non-scaling-stroke" />`; })}
+          <rect x="0" y="0" width=${poz.w} height=${poz.h} fill="none" stroke=${poz.kolor} stroke-width="2" vector-effect="non-scaling-stroke" /></svg><p class="f__hint"><b>${mm(poz.w)} × ${mm(poz.h)} mm · ${poz.n} uż.</b> — ${ua} × ${ub} × ${jedn}, ${b.orient === "pion" ? "pionowo" : "poziomo"}. ${i === 0
         ? "Na formatce druku liczy się jak jeden użytek."
-        : `Zagnieżdżona w formatce: ${TYPY[B.poziomy[i - 1].krok.typ].nazwa.toLowerCase()}.`}</p>`}`}
+        : `Zagnieżdżona w formatce: ${TYPY[B.poziomy[i - 1].krok.typ].nazwa.toLowerCase()}.`}</p></div>`}`}
   </div>`;
 }
 

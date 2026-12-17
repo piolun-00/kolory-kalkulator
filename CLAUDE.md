@@ -32,7 +32,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   awers + rewers, każde z własną matrycą). Stare wyceny: `sciezkaZ(z)` z `z.technologie` w kolejności `KOLEJNOSC` — liczą się 1:1.
   `mapaTech(z)` = słownik typ → parametry dla części silnika pytającej „czy jest X”. Kolory technologii: `KOLORY_TECHNOLOGII`
   (config, paleta kategoryczna z walidatora, stały slot na typ). WŁASNA FORMATKA technologii (`blok`: nx × ny jednostek,
-  orient poziom/pion, dwie rozcinki: `wewn` w środku między jednostkami — null = spady — i `rozcinka` między formatkami) = impozycja w impozycji; bloki zagnieżdżają się w kolejności ścieżki (`bloki(z)`), najwyższy
+  orient poziom/pion — w formularzu jako „Układ a × b” + „Kierunek” (pionowo = cała formatka obrócona o 90°, bez
+  dublujących się pól; Radek 17.12), mini-podgląd układu przy kroku; dwie rozcinki: `wewn` w środku między jednostkami — null = spady — i `rozcinka` między formatkami) = impozycja w impozycji; bloki zagnieżdżają się w kolejności ścieżki (`bloki(z)`), najwyższy
   jest jednostką na formatce druku (cut.js: `B.top`, `uzytekWlokno`, `ciecia.bloki`). Wycena kroku z blokiem: tłoczenie —
   montaż = użytki w bloku; sito, letterpress, sztanca — ⌈wydrukowane / użytki w bloku⌉ (ROBOCZO). Warianty produktu
   (`z.wzoryLista` z `id`, `inny`): suma ilości ≠ nakład → ostrzeżenie z „OK” (`z.iloscPotwierdzona = "nakład:suma"`) albo
