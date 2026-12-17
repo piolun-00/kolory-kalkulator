@@ -998,6 +998,18 @@ function Podglad({ z, up, M, C, mag, onCena, zPelne = z, upPelne = up, grupa = n
   useEffect(() => { onCena?.(s ? Math.round(nettoRazem * 100) / 100 : null); }, [nettoRazem]);
   // „Przyjmij”: sugestia kalkulatora staje się wskazaną formatką (wymiar + włókno)
   const przyjmij = (x) => { up((n) => { const fm = FORMATKI.find((f) => (f[2] === x.formatka.w && f[3] === x.formatka.h) || (f[2] === x.formatka.h && f[3] === x.formatka.w)); n.formatka = { ...n.formatka, tryb: "wybrana", format: fm ? fm[0] : "inna", w: x.formatka.w, h: x.formatka.h, wlokno: wloknoFormatki(plan, x), siatka: false, nx: 0, ny: 0, urot: "auto" }; }); setSel(null); };
+  // Kaszerowanie (Radek 17.12.2026): gdy wskazany format druku nie mieści się na arkuszu do kaszerowania, zmieniamy go
+  // od razu — najpierw drugi kierunek włókna, a jeśli i to nie wchodzi, najtańsza sugestia. Raz na dany format (bez pętli).
+  const [autoZmiana, setAutoZmiana] = useState("");
+  useEffect(() => {
+    if (!wyb?.pusty || !plan.ctx.kanapki || F.tryb !== "wybrana") return;
+    const klucz = `${F.w}×${F.h}:${F.wlokno}`;
+    if (autoZmiana.startsWith(klucz + "→")) return;
+    const drugie = F.wlokno === "krotkie" ? "dlugie" : "krotkie";
+    const alt = wariantFormatki(z, M, plan, { ...F, wlokno: drugie, nx: 0, ny: 0, urot: "auto" });
+    if (alt && !alt.pusty) { up((n) => { n.formatka = { ...n.formatka, wlokno: drugie, siatka: false }; }); setAutoZmiana(`${klucz}→${F.w} × ${F.h} ${drugie === "dlugie" ? "LG" : "SG"}`); return; }
+    if (cmp.best) { przyjmij(cmp.best); setAutoZmiana(`${klucz}→${cmp.best.formatka.w} × ${cmp.best.formatka.h}`); }
+  }, [wyb?.pusty, plan.ctx.kanapki, F.w, F.h, F.wlokno, F.tryb]);
   const wyr = wyroznione(cmp);
   const ostrz = wyb && (wyb.pusty || wyb.ostrzezenia?.length) ? html`<div class="warn">${wyb.ostrzezenia.map((o) => html`<span>${o}</span>`)}</div>` : null;
   if (!s) return html`<div class="preview"><div class="preview__bar"><span class="preview__info">Brak układu cięcia</span></div>
@@ -1014,6 +1026,7 @@ function Podglad({ z, up, M, C, mag, onCena, zPelne = z, upPelne = up, grupa = n
       <div class="card">
         <div class="card__head"><span class="card__title">Rzut cięcia</span><span class="card__sub">arkusz → formatka → użytek</span></div>
         <div class="card__body">
+          ${autoZmiana && !wyb?.pusty && html`<p class="note" style="margin-bottom:12px">Format druku zmieniony automatycznie na ${autoZmiana.split("→")[1]} — poprzedni (${autoZmiana.split("→")[0].replace(":krotkie", " SG").replace(":dlugie", " LG")}) nie mieścił się na arkuszu do kaszerowania.</p>`}
           ${(s.wybrana || wyb?.pusty) && ostrz && html`<div style="margin-bottom:16px">${wyb?.pusty ? html`<p class="note" style="margin-bottom:6px">Wskazany format druku nie wychodzi — pokazuję najtańszą sugestię.</p>` : ""}${ostrz}</div>`}
           ${!s.wybrana && s.papier2?.ostrzezenie && html`<div class="warn" style="margin-bottom:16px"><span>${s.papier2.ostrzezenie}</span></div>`}
           <div class="flow">

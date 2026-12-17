@@ -100,6 +100,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   wariant z własną specyfikacją; podgląd pokazuje grupę otwartej zakładki, a niżej „Razem — wszystkie warianty”
   (`polaczWyceny`, opłata „Wycena” raz). Papier do zlecenia z wszystkich grup (ten sam papier sumowany).
   ROBOCZO: zlecenie z kilkoma grupami zapisuje pełny formularz, ale rzut / karta cięcia na produkcji pokazują grupę wspólną.
+  Kaszerowanie a format druku (Radek 17.12): wskazany format, który nie mieści się na arkuszu do kaszerowania, zmienia się
+  SAM (podgląd): najpierw drugi kierunek włókna, potem najtańsza sugestia; nad rzutem notka, co zmieniono.
   Wybór technologii (Radek 17.12): rozwijana lista alfabetyczna z wyszukiwarką (bez ogonków), kilka naraz („Dodaj (N)”).
 - UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”). Dane zlecenia (nazwa, klient, produkt, opiekun, termin, materiały) ZAWSZE rozwinięte (Radek 17.12). Na wierzchu też: format, nakład,
   kaszerowany / warianty, format druku + krótkie podsumowanie, papier (arkusz, włókno, gramatura, cena), technologie.
