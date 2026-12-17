@@ -1895,11 +1895,12 @@ function WariantyPasek({ wyc, wariantId, akcje }) {
     </div>`}
   </div>`;
 }
-function WycenyPanel({ wyceny, sel, setSel, f, setF, opiekunowie, akt }) {
+function WycenyPanel({ wyceny, sel, setSel, f, setF, opiekunowie, akt, nowa }) {
   const lista = filtrujWyceny(wyceny, f);
   const ile = (st) => wyceny.filter((w) => w.status === st).length;
   return html`<div class="panel__inner">
     <div><h1 class="h">Wyceny robocze</h1><p class="note">Wyceny, których klient jeszcze nie zaakceptował. Klient waha się między technologiami? Zrób kilka opcji oferty w jednej wycenie, wyślij jeden tekst z cenami, a opcję wybraną przez klienta zamień w zlecenie.</p></div>
+    ${nowa && html`<button class="btn is--primary btn--duzy" onClick=${nowa}>+ Dodaj wycenę</button>`}
     <label class="f szukaj"><input type="search" value=${f.szukaj} placeholder="Szukaj: numer, nazwa, klient, produkt, opcja…" onInput=${(e) => setF({ ...f, szukaj: e.target.value })} /></label>
     <${Seg} value=${f.status} options=${[["robocza", `Robocze ${ile("robocza") || ""}`], ["zaakceptowana", "Zaakceptowane"], ["odrzucona", "Odrzucone"], ["", "Wszystkie"]]} onChange=${(v) => setF({ ...f, status: v })} />
     <${Sel} label="Opiekun" value=${f.opiekun} onChange=${(v) => setF({ ...f, opiekun: v })} options=${[["", "Wszyscy"], ...opiekunowie.map((o) => [o.ini, `${o.ini} · ${o.imie}`])]} />
@@ -1984,7 +1985,7 @@ function WycenaPodglad({ wyc, M, C, akcje, otworzZlecenie }) {
 
 function App({ konto, onWyloguj }) {
   KONTO = konto;
-  const [view, setViewRaw] = useState(() => (moze(konto, "wycena") ? "wycena" : "zlecenia"));
+  const [view, setViewRaw] = useState(() => (moze(konto, "wycena") ? "wyceny" : "zlecenia")); // start: Wyceny robocze (Radek 17.12.2026)
   const WIDOKI = { wycena: "wycena", wyceny: "wycena", zlecenia: "zlecenia", kalendarz: "kalendarz", raporty: "raporty", magazyn: "magazyn", maszyny: "maszyny", cenniki: "cenniki" };
   const setView = (v) => setViewRaw(moze(konto, WIDOKI[v] || v) ? v : "zlecenia");
   // Wyceny robocze: baza wycen z wariantami + otwarta para (wycena, wariant). Formularz edytuje otwarty wariant.
@@ -2133,7 +2134,7 @@ function App({ konto, onWyloguj }) {
       ${moze(konto, "cenniki") && html`<button class=${view === "cenniki" ? "is--on" : ""} onClick=${() => setView("cenniki")}>Cenniki</button>`}
     </nav>
     <main class="panel">
-      ${view === "wyceny" && html`<${WycenyPanel} wyceny=${W.b.wyceny} sel=${selWyc} setSel=${setSelWyc} f=${wycF} setF=${setWycF} opiekunowie=${opiekunowie} akt=${W.a.wycenaId} />`}
+      ${view === "wyceny" && html`<${WycenyPanel} nowa=${moze(konto, "wycena") ? nowe : null} wyceny=${W.b.wyceny} sel=${selWyc} setSel=${setSelWyc} f=${wycF} setF=${setWycF} opiekunowie=${opiekunowie} akt=${W.a.wycenaId} />`}
       ${view === "wycena" && html`<${Zlecenie} tab=${tabW} setTab=${setTabW} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
       ${view === "maszyny" && html`<${Maszyny} M=${M} setM=${setM} reset=${() => { setMRaw(clone(MASZYNY)); store.set("kk.maszyny", null); }} />`}
       ${view === "cenniki" && html`<${Cenniki} C=${C} setC=${setC} reset=${() => { setCRaw(clone(CENNIK)); store.set("kk.cennik", null); }} />`}
