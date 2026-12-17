@@ -85,21 +85,25 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   schowana, zamyka się po wyborze / kliknięciu obok / Esc; nazwa widoku w pasku). Opcje oferty — menu przy numerze wyceny
   w górnym pasku (`OpcjeMenu`: lista z cenami, nowa opcja = kopia, nazwa, usuń, porównaj), nie w formularzu. Podgląd: (rzut cięcia SVG, wycena, tekst, papier;
   układy cięcia i karta cięcia — zwijane karty `KartaZw`, domyślnie zwinięte, stan w `kk.karty`).
-- PRZEBIEG WYCENY (Radek 17.12.2026, wersja ostateczna): zakładka INFORMACJE (zawsze pierwsza, bez specyfikacji):
-  zlecenie (nazwa, klient, opiekun, termin, materiały — zawsze rozwinięte) · produkt (nazwa, format netto, nakład) · pytania
-  „Czy kaszerowany?” / „Czy ma warianty?” + lista wariantów z ilością · uwagi. Potem „+ Dodaj produkt” (`z.produktDodany`,
-  nowa wycena false, stare = true) → zakładka SPECYFIKACJA: format druku + podsumowanie, papier, technologie. Papier ZAWSZE
-  na kolejnych zakładkach, nigdy na pierwszej (różne formatki druku per wariant). Z kaszerowaniem w specyfikacji podzakładki
-  AWERS (papier 1 + kroki A/AB) · REWERS (papier 2 + kroki B/AB) · KASZEROWANIE = osobna technologia ze WSPÓLNĄ formatką
-  (użytki obu stron muszą przylegać po sklejeniu) + kroki całej kanapki + cała ścieżka (przeciąganie).
-  WARIANTY (`engine/warianty.js`): zakładka na wariant + „+ Wariant”. Wariant 1 niesie specyfikację wspólną (pola
-  `POLA_SPECYFIKACJI` na górze `z`) z checkboxem „Specyfikacja wspólna dla wszystkich wariantów”; kolejne DZIEDZICZĄ na żywo
-  (zmiana wspólnej zmienia je) albo mają WŁASNĄ (`w.wlasna`, `w.spec` = kopia pól specyfikacji, edycja przez `zWariantu`
-  + zapis `specyfikacjaZ`). „Powiel wariant” (prawy przycisk na zakładce albo „Powiel” w nagłówku) = niezależna kopia z
-  ilością 0. Liczenie: `grupyProdukcji(z)` — grupa wspólna (warianty dziedziczące, mieszane na cyfrze) + grupa na każdy
-  wariant z własną specyfikacją; podgląd pokazuje grupę otwartej zakładki, a niżej „Razem — wszystkie warianty”
-  (`polaczWyceny`, opłata „Wycena” raz). Papier do zlecenia z wszystkich grup (ten sam papier sumowany).
-  ROBOCZO: zlecenie z kilkoma grupami zapisuje pełny formularz, ale rzut / karta cięcia na produkcji pokazują grupę wspólną.
+- PRZEBIEG WYCENY (Radek 17.12.2026, ZAKŁADKA = STRONA W DRUKU): zakładka INFORMACJE (zlecenie zawsze rozwinięte, produkt:
+  format netto, nakład, pytania „Czy kaszerowany?” / „Czy ma warianty?” + lista wariantów z ilością, uwagi). Potem
+  „+ Dodaj produkt” (`z.produktDodany`) → zakładki stron, bez podzakładek:
+  • bez wariantów: AWERS (format druku + podsumowanie, papier, technologie awersu) · REWERS (`z.rewers`, „+ Rewers”;
+    przy kaszerowaniu zawsze, z papierem 2; bez kaszerowania ten sam papier i formatka). Najzwyklejsza wizytówka:
+    Awers = zakładka 1, Rewers = zakładka 2.
+  • z wariantami: STRONA WSPÓLNA (pełna ilość, checkbox „Ta specyfikacja jest wspólna dla wszystkich wariantów”,
+    format druku, papier, technologie, kaszerowanie) · WARIANT 1…N — każdy wariant to osobna strona w druku (strona B),
+    warianty dzielą ilość zlecenia. Technologie wariantu: wspólne dla wariantów (domyślnie, „Nowe technologie dodawaj
+    we wszystkich wariantach”) albo tylko tego wariantu (`k.wariant`, liczone od jego ilości). Przy kaszerowaniu papier 2
+    na zakładkach wariantów (wspólny). Nowy wariant przejmuje kroki pierwszego, Powiel — swojego źródła
+    (`kopiujKrokiWariantu`). Checkbox odznaczony = brak strony wspólnej: każdy wariant to osobny produkt z pełną
+    specyfikacją (awers + rewers w jego zakładce; `w.wlasna`, `w.spec`, grupy `grupyProdukcji`).
+  Kroki z zakładek mają `zakladka` (A/B) i `strona`; selektor strony przy kroku znika (stronę wyznacza zakładka).
+  DRUK CYFROWY na stronie = liczba kolorów 1–4 (`kolory`), nie „4+4”. `sciezkaLiczona(z)` (silnik, tekst, karta) składa:
+  bez kaszerowania awers a + rewers b = jeden przelot „a+b”; z kaszerowaniem „a+0” i „b+0” (równe → jeden krok „obie”).
+  Foliowanie awers + rewers bez kaszerowania = jedno dwustronne. Kolorystyka bez wiersza w cenniku (2, 3 kolory) —
+  ROBOCZO wg pełnego koloru (`kluczCyfry`: 2–4 → 4), opis pozycji „stawka 4+0 — ROBOCZO”.
+  Podgląd: grupa otwartej zakładki + „Razem — wszystkie warianty” (`polaczWyceny`, opłata „Wycena” raz).
   Kaszerowanie a format druku (Radek 17.12): wskazany format, który nie mieści się na arkuszu do kaszerowania, zmienia się
   SAM (podgląd): najpierw drugi kierunek włókna, potem najtańsza sugestia; nad rzutem notka, co zmieniono.
   Wybór technologii (Radek 17.12): rozwijana lista alfabetyczna z wyszukiwarką (bez ogonków), kilka naraz („Dodaj (N)”).
@@ -162,6 +166,9 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   Format druku w konfiguracji wstępnej z podsumowaniem i podglądem impozycji. Alternatywy dla klienta = „opcje oferty”.
 
 ## Otwarte (do decyzji Radka / Kolorów)
+- Druk cyfrowy 2 i 3 kolory (17.12): brak stawek w cenniku — ROBOCZO jak pełny kolor. Dopisać stawki 2+0, 3+0, 4+2…?
+- Wariant z innym drukiem cyfrowym niż pozostałe (np. rewers 1 kolor tylko w jednym wariancie): liczony osobno od jego
+  ilości (ROBOCZO) — czy na cyfrze to ten sam przelot z inną kolorystyką na części arkuszy?
 - Warianty z własną specyfikacją (17.12): na produkcji rzut i karta cięcia tylko dla grupy wspólnej — do rozbudowy
   (osobna karta na grupę). Nadpisanie tylko jednej strony (np. wspólny awers, własny rewers) — później.
 - Własne formatki technologii (17.12): sito / letterpress / sztanca liczone od liczby bloków (⌈wydrukowane / uż. w bloku⌉) —

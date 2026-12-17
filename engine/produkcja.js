@@ -7,7 +7,7 @@
 // karta cięcia. Produkcja odhacza etapy w zleceniu („Gotowe”), obsługa i menadżer widzą postęp.
 // Lista jest ROBOCZA: do potwierdzenia z produkcją Kolorów (nazwy, kolejność, czy coś łączyć).
 
-import { sciezkaZ, mapaTech, TYPY, bloki as blokiSciezki } from "./sciezka.js";
+import { sciezkaLiczona as sciezkaZ, mapaTech, TYPY, bloki as blokiSciezki } from "./sciezka.js";
 
 const WYKONCZENIE = [
   ["foliowanie", "Foliowanie"], ["sztancowanie", "Sztancowanie"], ["bigowanie", "Bigowanie"], ["laser", "Cięcie laserem"],

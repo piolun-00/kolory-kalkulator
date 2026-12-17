@@ -82,5 +82,17 @@ export function powielWariant(z, id) {
   if (i < 0) return { z, id: null };
   const nowy = { ...kopia(n.wzoryLista[i]), id: nowyIdWariantu(), nazwa: `${n.wzoryLista[i].nazwa || `Wariant ${i + 1}`} (kopia)`, naklad: 0 };
   n.wzoryLista.splice(i + 1, 0, nowy);
-  return { z: n, id: nowy.id };
+  return { z: kopiujKrokiWariantu(n, id, nowy.id), id: nowy.id };
+}
+// Kroki tylko jednego wariantu (np. tłoczenie na jego stronie) — kopia dla innego wariantu. Nowy wariant przejmuje
+// specyfikację pierwszego (Radek 17.12.2026), powielony — swojego źródła.
+export function kopiujKrokiWariantu(z, zId, doId) {
+  if (!Array.isArray(z.sciezka)) return z;
+  const n = kopia(z), out = [];
+  for (const k of n.sciezka) {
+    out.push(k);
+    if (k.wariant === zId) out.push({ ...kopia(k), id: `${k.typ}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, wariant: doId });
+  }
+  n.sciezka = out;
+  return n;
 }

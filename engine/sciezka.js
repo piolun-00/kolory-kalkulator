@@ -57,9 +57,14 @@ const kopia = (o) => JSON.parse(JSON.stringify(o));
 let licznikId = 0;
 const nowyId = (typ) => `${typ}-${Date.now().toString(36)}${(licznikId++).toString(36)}`;
 
-export function nowyKrok(typ, { strona = null, wariant = null, param = {} } = {}) {
+// `zakladka` (A / B) — na której zakładce strony krok został dodany (model „zakładka = strona w druku”, 17.12.2026);
+// `kolory` — druk cyfrowy na stronie: liczba kolorów 1–4 (zamiast kolorystyki „a+b”, którą składa sciezkaLiczona).
+export function nowyKrok(typ, { strona = null, wariant = null, param = {}, zakladka, kolory } = {}) {
   const t = TYPY[typ];
-  return { id: nowyId(typ), typ, strona: t?.strona ? strona : null, wariant, blok: { ...BLOK_DOMYSLNY }, ...kopia(t?.param || {}), ...param };
+  const k = { id: nowyId(typ), typ, strona: t?.strona ? strona : null, wariant, blok: { ...BLOK_DOMYSLNY }, ...kopia(t?.param || {}), ...param };
+  if (zakladka) k.zakladka = zakladka;
+  if (typ === "cyfra" && Number.isFinite(kolory)) { k.kolory = kolory; delete k.kolor; }
+  return k;
 }
 
 // Ścieżka wyceny: z.sciezka albo — dla starych wycen — zamiana z.technologie w kolejności domyślnej
@@ -80,6 +85,42 @@ export function sciezkaZ(z) {
   return out;
 }
 
+// Ścieżka do liczenia (Radek 17.12.2026: „zakładka = strona w druku”). W formularzu druk cyfrowy jest na stronie
+// (awers / rewers) i ma tylko liczbę kolorów 1–4 (`kolory`). Silnik i tekst znają kolorystykę „a+b”, więc tu ją składamy:
+//  • bez kaszerowania awers a i rewers b to jeden przelot dwustronny „a+b” (np. 4+4, 4+1, 4+0);
+//  • z kaszerowaniem każdy papier drukujemy osobno, jednostronnie: „a+0” na papierze 1 i „b+0” na papierze 2
+//    (ta sama liczba kolorów → jeden krok „obie strony”, jak dotąd).
+// Kroki ze starych wycen (pole `kolor` zamiast `kolory`) przechodzą bez zmian.
+export function sciezkaLiczona(z) {
+  let S = sciezkaZ(z);
+  const kasz = S.some((k) => k.typ === "kaszerowanie") || (!Array.isArray(z.sciezka) && !!z.technologie?.kaszerowanie?.on);
+  // Foliowanie bez kaszerowania: awers + rewers z zakładek = jedno foliowanie dwustronne (jedno ustawienie maszyny)
+  if (!kasz) {
+    const fol = S.filter((k) => k.typ === "foliowanie" && k.zakladka && !k.wariant);
+    if (fol.some((k) => k.strona === "A") && fol.some((k) => k.strona === "B")) {
+      const pierwszy = fol[0];
+      S = S.filter((k) => !fol.includes(k) || k === pierwszy).map((k) => (k === pierwszy ? { ...k, strona: null, strony: 2 } : k));
+    }
+  }
+  if (!S.some((k) => k.typ === "cyfra" && Number.isFinite(k.kolory))) return S;
+  const out = [], zrobione = new Set();
+  for (const k of S) {
+    if (k.typ !== "cyfra" || !Number.isFinite(k.kolory)) { out.push(k); continue; }
+    const klucz = k.wariant || "";
+    if (zrobione.has(klucz)) continue;
+    zrobione.add(klucz);
+    const grupa = S.filter((q) => q.typ === "cyfra" && Number.isFinite(q.kolory) && (q.wariant || "") === klucz);
+    const ile = (st) => Math.max(0, ...grupa.filter((q) => (st === "B" ? q.strona === "B" : q.strona !== "B")).map((q) => q.kolory));
+    const a = ile("A"), b = ile("B");
+    const { kolory: _, ...baza } = k;
+    if (!kasz) { out.push({ ...baza, strona: null, kolor: a ? `${a}+${b}` : `${b}+0` }); continue; }
+    if (a && b && a === b) { out.push({ ...baza, strona: "AB", kolor: `${a}+0` }); continue; }
+    if (a) out.push({ ...baza, strona: "A", kolor: `${a}+0` });
+    if (b) { const kb = grupa.find((q) => q.strona === "B"); out.push({ ...baza, id: kb?.id || `${k.id}-b`, strona: "B", kolor: `${b}+0` }); }
+  }
+  return out;
+}
+
 // Liczba użytków w bloku kroku (iloczyn siatek jego bloku i bloków zagnieżdżonych głębiej)
 export function uzytkowWBloku(z, krokId) {
   const B = bloki(z);
@@ -91,7 +132,7 @@ export function uzytkowWBloku(z, krokId) {
 // Kroki wariantów „innych” nie wchodzą do mapy — wycena liczy je osobno, od ilości wariantu.
 export function mapaTech(z) {
   if (!Array.isArray(z.sciezka)) return z.technologie || {};
-  const S = z.sciezka.filter((k) => !k.wariant);
+  const S = sciezkaLiczona(z).filter((k) => !k.wariant);
   const T = {};
   for (const typ of Object.keys(TYPY)) {
     const kroki = S.filter((k) => k.typ === typ);
@@ -186,6 +227,7 @@ export function przeniesWzgledem(S, id, celId, po = false) {
 export function ustawKaszerowanie(S, on) {
   const jest = S.some((k) => k.typ === "kaszerowanie");
   if (on && !jest) return dodajKrok(S.map((k) => (TYPY[k.typ]?.strona && !k.strona ? { ...k, strona: "A" } : k)), nowyKrok("kaszerowanie"));
-  if (!on && jest) return S.filter((k) => k.typ !== "kaszerowanie").filter((k) => k.strona !== "B").map((k) => ({ ...k, strona: null }));
+  // Kroki z zakładek (awers / rewers) zostają na swoich stronach — rewers dalej się drukuje, tylko bez sklejania.
+  if (!on && jest) return S.filter((k) => k.typ !== "kaszerowanie").filter((k) => k.zakladka || k.strona !== "B").map((k) => (k.zakladka ? k : { ...k, strona: null }));
   return S;
 }

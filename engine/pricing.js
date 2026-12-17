@@ -7,13 +7,24 @@
 // ani zakładane („1 B1 = 4 SRA3”) — dostarcza je scenariusz z silnika cięcia (engine/cut.js).
 // Miejsca, w których arkusz liczy podejrzanie, oznaczone „DO DECYZJI” — działają jak w arkuszu, dopóki Radek nie zdecyduje.
 
-import { sciezkaZ, mapaTech, uzytkowWBloku, TYPY } from "./sciezka.js";
+import { sciezkaLiczona as sciezkaZ, mapaTech, uzytkowWBloku, TYPY } from "./sciezka.js";
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // Cena przelotu cyfry: wiersz = kolorystyka, kolumna = próg liczby arkuszy (Kalkulator!C32)
+// Kolorystyka bez własnego wiersza w cenniku (np. 2+0, 4+3 — strony mają 1–4 kolory): ROBOCZO liczymy wg najbliższego
+// wiersza „w górę” — 2–4 kolory jak 4 (pełny kolor), 1 jak 1. DO DECYZJI: osobne stawki dla 2 i 3 kolorów (dopisz w Cennikach).
+export function kluczCyfry(kolor, C) {
+  if (C.cyfra.kolory[kolor]) return kolor;
+  const m = String(kolor).match(/^(\d)\+(\d)$/);
+  if (!m) return kolor;
+  const zaokr = (n) => (n >= 2 ? 4 : n);
+  const a = zaokr(+m[1]), b = zaokr(+m[2]);
+  const k = `${Math.max(a, b)}+${Math.min(a, b)}`;
+  return C.cyfra.kolory[k] ? k : kolor;
+}
 export function cenaPrzelotu(kolor, arkuszy, C) {
-  const row = C.cyfra.kolory[kolor] || [0, 0, 0, 0];
+  const row = C.cyfra.kolory[kluczCyfry(kolor, C)] || [0, 0, 0, 0];
   const p = C.cyfra.progi;
   const i = arkuszy <= p[0] ? 0 : arkuszy <= p[1] ? 1 : arkuszy <= p[2] ? 2 : 3;
   return row[i];
@@ -83,8 +94,8 @@ export function wycena(z, s, C) {
           add("cyfra", `Druk cyfrowy ${t.kolor} — ${st === "AB" ? "strona A + B" : `strona ${st}`}${dopisek}`, Math.max(C.cyfra.minimalka, suma),
             `${czesci.map((c) => `${c.k}: ${c.n} przel. × ${r2(c.p)} zł`).join(" + ")}, min. ${C.cyfra.minimalka} zł`);
         } else {
-          const p = cenaPrzelotu(t.kolor, kFormatek, C);
-          add("cyfra", `Druk cyfrowy ${t.kolor}${dopisek}`, Math.max(C.cyfra.minimalka, kFormatek * p), `${kFormatek} przel. × ${r2(p)} zł, min. ${C.cyfra.minimalka} zł`);
+          const p = cenaPrzelotu(t.kolor, kFormatek, C), kl = kluczCyfry(t.kolor, C);
+          add("cyfra", `Druk cyfrowy ${t.kolor}${dopisek}`, Math.max(C.cyfra.minimalka, kFormatek * p), `${kFormatek} przel. × ${r2(p)} zł${kl !== t.kolor ? ` (stawka ${kl} — ROBOCZO)` : ""}, min. ${C.cyfra.minimalka} zł`);
         }
         break;
       }

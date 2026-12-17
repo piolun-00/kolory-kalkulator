@@ -12,7 +12,7 @@
 //   Introligatorka: …
 // Zmienia się tylko pierwsza linia (tytuł). Funkcje są czyste — tak samo wywoła je CRM i agent.
 
-import { sciezkaZ, mapaTech } from "./sciezka.js";
+import { sciezkaLiczona as sciezkaZ, mapaTech } from "./sciezka.js";
 
 const liczba = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
 const kwota = (v) => new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
