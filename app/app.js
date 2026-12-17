@@ -873,14 +873,17 @@ function siatkaFormatki(s, rot) {
 function rysujBlok(BL, i, x, y, r, out, wid, uzytek) {
   const p = BL[i];
   const bx = r ? p.ny : p.nx, by = r ? p.nx : p.ny, bw = r ? p.uh : p.uw, bh = r ? p.uw : p.uh, gw = p.gapWewn;
+  // Spad formatki technologii (Radek 17.12.2026) — zawsze widoczny jako pas naokoło (pod użytkami), w kolorze technologii;
+  // przy ukrytej technologii szary jak spad użytku
+  const W0 = r ? p.h : p.w, H0 = r ? p.w : p.h, sp0 = p.spad || 0, ukr = wid.ukryte.has(p.typ);
+  if (sp0 > 0) out.push(html`<rect x=${x - sp0} y=${y - sp0} width=${W0 + 2 * sp0} height=${H0 + 2 * sp0} fill=${ukr ? "#e2e2dc" : p.kolor} fill-opacity=${ukr ? 1 : 0.16} stroke=${ukr ? "none" : p.kolor} stroke-opacity=".6" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" />`);
   for (let a = 0; a < bx; a++) for (let b = 0; b < by; b++) {
     const cx = x + a * (bw + gw), cy = y + b * (bh + gw);
     if (i + 1 < BL.length) { const c = BL[i + 1]; rysujBlok(BL, i + 1, cx, cy, r !== (Math.abs(c.w - p.uw) > 0.01), out, wid, uzytek); }
     else uzytek(cx, cy, bw, bh);
   }
-  if (wid.ukryte.has(p.typ)) return;
-  const W = r ? p.h : p.w, H = r ? p.w : p.h, sp = p.spad || 0;
-  if (sp > 0) out.push(html`<rect x=${x - sp} y=${y - sp} width=${W + 2 * sp} height=${H + 2 * sp} fill="none" stroke=${p.kolor} stroke-opacity=".55" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" />`);
+  if (ukr) return;
+  const W = W0, H = H0;
   out.push(html`<rect x=${x} y=${y} width=${W} height=${H} fill="none" stroke=${p.kolor} stroke-width=${BL.length - i + 1.2} vector-effect="non-scaling-stroke" />`);
 }
 // Użytek; na rysunkach formatki z napisem: Awers / Rewers / nazwa wzoru (Radek 17.12.2026). Licznik idzie w kolejności
@@ -1020,7 +1023,7 @@ function PoziomyImpozycji({ plan, s, M, z, wid }) {
   poz.push({ k: K.formatkaKanapka ? K.kasz : K.druk, k2: K.formatkaKanapka ? K.druk : null, t: `Formatka druku ${mm(s.formatka.w)} × ${mm(s.formatka.h)}`,
     co: `${[...naFormatce, K.formatkaKanapka ? "kaszerowanie (wspólna formatka)" : null].filter(Boolean).join(", ") || "formatka"}; cięcie na ${BL.length ? `${s.formatka.nx * s.formatka.ny} ${odm(s.formatka.nx * s.formatka.ny, "formatkę", "formatki", "formatek")} ${TYPY[BL[0].typ].nazwa.toLowerCase()}` : `${s.formatka.uzytkow} uż.`} (${s.ciecia.formatka} ${odm(s.ciecia.formatka, "cięcie", "cięcia", "cięć")})`,
     el: html`<${FormatkaSVG} s=${s} grainAxis=${grainInFormatka(plan, s)} z=${z} wid=${wid} />` });
-  BL.forEach((b, i) => { const c = cb.find((x) => x.krok === b.krok); poz.push({ k: b.kolor, t: `Formatka: ${TYPY[b.typ].nazwa.toLowerCase()} ${mm(b.w)} × ${mm(b.h)} + spad ${mm(b.spad)} mm`,
+  BL.forEach((b, i) => { const c = cb.find((x) => x.krok === b.krok); poz.push({ k: b.kolor, t: `Formatka: ${TYPY[b.typ].nazwa.toLowerCase()} ${mm(b.w)} × ${mm(b.h)}, ze spadem ${mm(b.spad)} mm: ${mm(b.w + 2 * b.spad)} × ${mm(b.h + 2 * b.spad)}`,
     co: `${TYPY[b.typ].nazwa.toLowerCase()} na ${b.n} uż. (${b.nx} × ${b.ny}); obcięcie spadu i cięcie na ${i + 1 < BL.length ? `formatki ${TYPY[BL[i + 1].typ].nazwa.toLowerCase()}` : "użytki"}${c ? ` (${c.linii} ${odm(c.linii, "cięcie", "cięcia", "cięć")})` : ""}`, el: html`<${BlokSVG} s=${s} i=${i} wid=${wid} />` }); });
   poz.push({ k: "#111", t: `Użytek ${mm(z.uzytek.w)} × ${mm(z.uzytek.h)}`, co: `netto${z.rozcinka > 0 ? `, spady ${mm(z.rozcinka / 2)} mm na stronę` : ""} · nakład ${z.naklad} szt.`, el: html`<${UzytekSVG} z=${z} wid=${wid} />` });
   return html`<ol class="kroki-imp">

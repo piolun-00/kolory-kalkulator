@@ -99,7 +99,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   druku, formatce technologii i użytku krótkie kreski poza obszarem użytków ze spadami, w przedłużeniu każdego cięcia
   (`znacznikiCiecia`); użytki ze spadem (szare tło = spad, połowa rozcinki). Formatka druku → formatki technologii
   (cięcie po zewnętrznej krawędzi spadu, styk = jeden znacznik) albo użytki (dwa znaczniki na rozcinkę); formatka
-  technologii → obcięcie spadu + cięcie na jednostki. Na arkuszu (cięcie papieru przed drukiem) zostają linie kreska-kropka.
+  technologii → obcięcie spadu + cięcie na jednostki. Spad formatki technologii zawsze widoczny jako pas naokoło w jej
+  kolorze (przy ukrytej technologii szary); opis kroku z wymiarem ze spadem. Na arkuszu (cięcie papieru przed drukiem) zostają linie kreska-kropka.
   „Impozycja krok po kroku” (`PoziomyImpozycji`): numerowane kroki z rysunkiem, co się dzieje i ile cięć.
   Przełączniki nad rzutem (`PrzelacznikiRzutu`, stan w `kk.rzut`): linie cięcia + każda technologia pokaż / ukryj.
   Napisy na użytkach (`etykietyUzytkow`): Awers / Rewers (wg otwartej zakładki) albo nazwy wzorów na ich miejscach
