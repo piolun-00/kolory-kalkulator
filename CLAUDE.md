@@ -93,7 +93,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
     Awers = zakładka 1, Rewers = zakładka 2.
   • z wariantami: STRONA WSPÓLNA (pełna ilość, checkbox „Ta specyfikacja jest wspólna dla wszystkich wariantów”,
     format druku, papier, technologie, kaszerowanie) · WARIANT 1…N — każdy wariant to osobna strona w druku (strona B),
-    warianty dzielą ilość zlecenia. Technologie wariantu: wspólne dla wariantów (domyślnie, „Nowe technologie dodawaj
+    warianty dzielą ilość zlecenia (ilość wpisuje się w Informacjach albo w zakładce wariantu, z podpowiedzią „brakuje N” i
+    „Ustaw N szt.”; „+ Wariant” tylko gdy „Czy ma warianty?” = Tak). Technologie wariantu: wspólne dla wariantów (domyślnie, „Nowe technologie dodawaj
     we wszystkich wariantach”) albo tylko tego wariantu (`k.wariant`, liczone od jego ilości). Przy kaszerowaniu papier 2
     na zakładkach wariantów (wspólny). Nowy wariant przejmuje kroki pierwszego, Powiel — swojego źródła
     (`kopiujKrokiWariantu`). Checkbox odznaczony = brak strony wspólnej: każdy wariant to osobny produkt z pełną

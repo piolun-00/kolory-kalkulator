@@ -681,7 +681,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, tab, setTab 
         ${w.nazwa || `Wariant ${i + 1}`} <small>${w.naklad || 0}</small>${w.wlasna ? html`<i title="własna specyfikacja">●</i>` : ""}</button>`)}
       ${!dodany && html`<button class="is--dodaj" onClick=${dodajProdukt}>+ Dodaj produkt</button>`}
       ${dodany && !maRewers && !warianty && html`<button class="is--dodaj" onClick=${dodajRewers} title="Druga strona w druku">+ Rewers</button>`}
-      ${dodany && html`<button class="is--dodaj" onClick=${dodajWariant} title="Wariant: ta sama specyfikacja, inny projekt i ilość">+ Wariant</button>`}
+      ${dodany && warianty && html`<button class="is--dodaj" onClick=${dodajWariant} title="Nowy wariant: osobna strona w druku, własna ilość">+ Wariant</button>`}
     </nav>
     ${menu && html`<div class="ctx" style=${`left:${menu.x}px;top:${menu.y}px`} role="menu" onClick=${(e) => e.stopPropagation()}>
       <button role="menuitem" onClick=${() => { powiel(menu.id); setMenu(null); }}>Powiel wariant</button>
@@ -758,8 +758,10 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, tab, setTab 
       const naglowek = html`<div class="wariant-naglowek">
           <div class="grid2">
             <${Txt} label="Nazwa wariantu" value=${w.nazwa} placeholder=${`Wariant ${i + 1}`} onChange=${(x_) => upW(id, (q) => ({ ...q, nazwa: x_ }))} />
-            <${Num} label="Ilość" unit="szt." value=${w.naklad} onChange=${(x_) => upW(id, (q) => ({ ...q, naklad: Math.round(x_) }))} hint=${`razem ${v.suma} / ${z.naklad} szt.`} />
+            <${Num} label="Ilość tego wariantu" unit="szt." value=${w.naklad} onChange=${(x_) => upW(id, (q) => ({ ...q, naklad: Math.round(x_) }))}
+              hint=${v.suma === z.naklad ? `razem ${v.suma} / ${z.naklad} szt. — zgadza się` : v.suma < z.naklad ? `razem ${v.suma} / ${z.naklad} szt. — brakuje ${z.naklad - v.suma}` : `razem ${v.suma} / ${z.naklad} szt. — o ${v.suma - z.naklad} za dużo`} />
           </div>
+          ${v.suma !== z.naklad && (w.naklad || 0) + z.naklad - v.suma >= 0 && html`<button class="link" style="justify-self:start" onClick=${() => upW(id, (q) => ({ ...q, naklad: (q.naklad || 0) + z.naklad - v.suma }))}>Ustaw ${(w.naklad || 0) + z.naklad - v.suma} szt. — żeby suma zgadzała się z nakładem</button>`}
           <div class="wariant-naglowek__akcje">
             ${!trybWariantow && i === 0 ? html`<${Check} label="Ta specyfikacja jest wspólna dla wszystkich wariantów" checked=${false} onChange=${(on) => up((x) => { Object.assign(x, ustawWspolna(x, on)); })} />` : html`<span class="note">${trybWariantow ? "Osobna strona w druku — dzieli ilość zlecenia z pozostałymi wariantami." : "Własna specyfikacja tego wariantu."}</span>`}
             <span class="wariant-naglowek__btns">
