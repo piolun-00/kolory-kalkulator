@@ -81,7 +81,9 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   dla „po terminie” / „pilne”).
 - `engine/produkcja.js` — etapy produkcji z technologii (papier → cięcie → [kaszerowanie] → druk → wykończenie → cięcie
   na użytki → pakowanie/wysyłka), ROBOCZE; w zleceniu `etapy[]` z `gotowe: {kto, data}` i `historia[]`.
-- `app/app.js` — 3 kolumny: nawigacja (CHOWANA, `kk.navZw`) · formularz · podgląd (rzut cięcia SVG, wycena, tekst, papier;
+- `app/app.js` — 2 kolumny: formularz · podgląd; nawigacja = SZUFLADA wysuwana nad formularz (☰ w górnym pasku, domyślnie
+  schowana, zamyka się po wyborze / kliknięciu obok / Esc; nazwa widoku w pasku). Opcje oferty — menu przy numerze wyceny
+  w górnym pasku (`OpcjeMenu`: lista z cenami, nowa opcja = kopia, nazwa, usuń, porównaj), nie w formularzu. Podgląd: (rzut cięcia SVG, wycena, tekst, papier;
   układy cięcia i karta cięcia — zwijane karty `KartaZw`, domyślnie zwinięte, stan w `kk.karty`).
 - UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”): konfiguracja i specyfikacja
   w JEDNEJ zakładce (Specyfikacja | Awers), potem Rewers i warianty. Na wierzchu: nazwa, klient, format, nakład,

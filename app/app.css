@@ -23,7 +23,9 @@ button { cursor: pointer; }
 .top__brand { font-weight: 700; letter-spacing: .02em; }
 .top__brand span { font-weight: 500; color: var(--muted); }
 .top__brand small { font-weight: 500; color: var(--muted); font-size: 11px; margin-left: 4px; }
-.top__status { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top__status { color: var(--muted); flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.top__status b { color: var(--fg); font-weight: 500; }
+.top__nazwa { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .top__actions { display: flex; gap: 8px; }
 
 .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 6px 12px; white-space: nowrap; }
@@ -462,8 +464,6 @@ input[type=date].mini { width: auto; }
 .sciezka li .link { cursor: pointer; }
 
 /* Uproszczenie (17.12.2026): chowany boczny pasek, „Więcej”, zwijane karty podglądu */
-.app.is--navzw { grid-template-columns: 0 480px 1fr; }
-.app.is--navzw .nav { display: none; }
 .top__menu { background: none; border: 1px solid var(--line); border-radius: 2px; width: 30px; height: 30px; cursor: pointer; font: inherit; color: var(--fg); margin-right: 12px; flex: none; }
 .top__menu:hover { border-color: var(--fg); }
 .wiecej { display: grid; gap: 10px; }
@@ -478,3 +478,35 @@ input[type=date].mini { width: auto; }
 .warianty__nr { margin-right: 8px; font-size: 13px; }
 .warianty__por { margin-left: auto; }
 .podblok__head:only-child { border-bottom: 0; padding-bottom: 0; }
+
+/* Opcje oferty w górnym pasku */
+.opcje { position: relative; flex: none; }
+.opcje__btn { background: none; border: 1px solid transparent; border-radius: 2px; padding: 4px 8px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.opcje__btn:hover, .opcje__btn[aria-expanded="true"] { border-color: var(--line); color: var(--fg); }
+.opcje__btn.is--wiele { color: var(--fg); border-color: var(--line); }
+.opcje__btn span { font-size: 10px; margin-left: 2px; }
+.opcje__menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; box-shadow: 0 8px 24px rgba(0,0,0,.08); padding: 6px; display: grid; gap: 2px; white-space: normal; }
+.opcje__head { display: grid; gap: 2px; padding: 6px 8px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.opcje__head b { color: var(--fg); font-weight: 500; }
+.opcje__head span { font-size: 12px; color: var(--muted); }
+.opcje__item { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; background: none; border: 0; border-radius: 2px; padding: 7px 8px; font: inherit; color: var(--fg); text-align: left; cursor: pointer; }
+.opcje__item:hover { background: var(--soft); }
+.opcje__item.is--on { background: var(--soft); font-weight: 500; }
+.opcje__item small { color: var(--muted); font-weight: 400; }
+.opcje__item.is--dodaj { color: var(--muted); }
+.opcje__edycja { display: grid; gap: 8px; border-top: 1px solid var(--line); margin-top: 4px; padding: 8px; }
+.opcje__dol { display: flex; justify-content: space-between; gap: 8px; }
+
+/* Boczny pasek jako wysuwana szuflada nad formularzem (Radek 17.12.2026: maksimum miejsca na ekranie).
+   Układ ma zawsze dwie kolumny: formularz + podgląd; nawigacja nie zabiera szerokości. */
+.app { grid-template-columns: 480px 1fr; grid-template-areas: "top top" "panel preview"; }
+.app.has--banner { grid-template-areas: "banner banner" "top top" "panel preview"; }
+.app .nav { position: fixed; z-index: 40; top: 52px; left: 0; bottom: 0; width: 248px; transform: translateX(-100%);
+  transition: transform .18s ease, box-shadow .18s ease; box-shadow: none; grid-area: auto; }
+.app.has--banner .nav { top: 89px; }
+.app.is--nav .nav { transform: none; box-shadow: 8px 0 24px rgba(0,0,0,.08); }
+.nav__tlo { position: fixed; z-index: 39; inset: 52px 0 0 0; background: rgba(0,0,0,.04); border: 0; padding: 0; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .app .nav { transition: none; } }
+@media (max-width: 1100px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 52px minmax(0, 1fr) 70vh; grid-template-areas: "top" "panel" "preview"; }
+}

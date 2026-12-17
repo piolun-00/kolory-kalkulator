@@ -555,8 +555,6 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
   const sortS = useSortowanie((id, cel, po) => up((x) => { x.sciezka = przeniesWzgledem(sciezkaZ(x), id, cel, po); }));
 
   return html`<div class="panel__inner">
-    ${wyc && html`<${WariantyPasek} wyc=${wyc} wariantId=${wariantId} akcje=${akcje} />`}
-
     <nav class="spec-tabs" role="tablist">
       <button role="tab" aria-selected=${aktTab === "A"} onClick=${() => setTab("A")}>${tabNazwa}</button>
       ${kasz && html`<button role="tab" aria-selected=${aktTab === "B"} onClick=${() => setTab("B")}>Rewers</button>`}
@@ -1744,6 +1742,41 @@ function Cenniki({ C, setC, reset }) {
 const statusWyceny = (st) => (st === "robocza" ? "draft" : st === "zaakceptowana" ? "done" : "off");
 const kwotaKrotka = (v) => `${new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 0 }).format(v)} zł`;
 // Pasek opcji oferty nad formularzem (dawniej „warianty” wyceny): przełączanie, dodanie (kopia bieżącego), nazwa, usunięcie
+// Opcje oferty w górnym pasku (Radek 17.12.2026: nie zaciemniają formularza). Małe menu przy numerze wyceny:
+// lista opcji z cenami, nowa opcja (kopia otwartej), nazwa, usunięcie, porównanie i tekst dla klienta.
+function OpcjeMenu({ wyc, wariantId, akcje }) {
+  const [open, setOpen] = useState(false);
+  const [pytaj, setPytaj] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const zamknij = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    addEventListener("mousedown", zamknij); addEventListener("keydown", esc);
+    return () => { removeEventListener("mousedown", zamknij); removeEventListener("keydown", esc); };
+  }, [open]);
+  const v = wyc.warianty.find((x) => x.id === wariantId);
+  const wiele = wyc.warianty.length > 1;
+  const zaakc = wyc.akceptacja?.wariantId;
+  return html`<span class="opcje" ref=${ref}>
+    <button class=${`opcje__btn${wiele ? " is--wiele" : ""}`} onClick=${() => setOpen(!open)} aria-expanded=${open} title="Opcje oferty — alternatywy dla klienta">
+      ${wiele ? v?.nazwa : "Opcje oferty"} <span aria-hidden="true">▾</span></button>
+    ${open && html`<div class="opcje__menu" role="menu">
+      <div class="opcje__head"><b>Opcje oferty</b><span>alternatywy dla klienta, np. cyfra albo letterpress</span></div>
+      ${wyc.warianty.map((x) => html`<button role="menuitemradio" aria-checked=${x.id === wariantId} class=${`opcje__item${x.id === wariantId ? " is--on" : ""}`} onClick=${() => { akcje.otworz(x.id); setOpen(false); }}>
+        <span>${x.id === zaakc ? "✓ " : ""}${x.nazwa}</span>${typeof x.netto === "number" ? html`<small>${kwotaKrotka(x.netto)}</small>` : ""}</button>`)}
+      <button class="opcje__item is--dodaj" onClick=${() => { akcje.dodaj(); setOpen(false); }}>+ Nowa opcja (kopia otwartej)</button>
+      ${wiele && html`<div class="opcje__edycja">
+        <label class="f"><span class="f__label">Nazwa otwartej opcji (widzi ją klient)</span><input type="text" value=${v?.nazwa || ""} onInput=${(e) => akcje.nazwij(wariantId, e.target.value)} /></label>
+        <div class="opcje__dol">
+          <button class="link" onClick=${() => { akcje.lista(); setOpen(false); }}>Porównaj opcje i tekst dla klienta →</button>
+          ${wariantId !== zaakc && html`<button class=${`link${pytaj ? " is--warn" : ""}`} onClick=${() => { if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; } setPytaj(false); akcje.usun(wariantId); setOpen(false); }}>${pytaj ? "Kliknij ponownie" : "Usuń opcję"}</button>`}
+        </div>
+      </div>`}
+    </div>`}
+  </span>`;
+}
+
 function WariantyPasek({ wyc, wariantId, akcje }) {
   const v = wyc.warianty.find((x) => x.id === wariantId);
   const [pytaj, setPytaj] = useState(false);
@@ -1967,21 +2000,25 @@ function App({ konto, onWyloguj }) {
 
   // Nowa wycena nic nie kasuje — poprzednia zostaje na liście wycen roboczych
   const nowe = () => { const r = nowaWycena(W.b, nowyFormularz(), { kto: konto.login }); otworzWariant(r.baza, { wycenaId: r.id, wariantId: r.wariantId }); };
-  // Boczny pasek chowany (Radek 17.12.2026); stan pamiętany w przeglądarce
-  const [navZw, setNavZw] = useState(() => !!store.get("kk.navZw", false));
-  const przelaczNav = () => { setNavZw(!navZw); store.set("kk.navZw", !navZw); };
+  // Boczny pasek = szuflada nad formularzem (Radek 17.12.2026): domyślnie schowany, zamyka się po wyborze i kliknięciu obok
+  const [navOtw, setNavOtw] = useState(false);
+  const przelaczNav = () => setNavOtw(!navOtw);
+  useEffect(() => { setNavOtw(false); }, [view]);
+  useEffect(() => { if (!navOtw) return; const esc = (e) => { if (e.key === "Escape") setNavOtw(false); }; addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [navOtw]);
   const roboczych = W.b.wyceny.filter((w) => w.status === "robocza").length;
   const wariantAkt = wycAkt?.warianty.find((v) => v.id === W.a.wariantId);
-  return html`<div class=${`app${newVersion ? " has--banner" : ""}${navZw ? " is--navzw" : ""}`}>
+  return html`<div class=${`app${newVersion ? " has--banner" : ""}${navOtw ? " is--nav" : ""}`}>
     ${newVersion && html`<div class="banner">Jest nowa wersja kalkulatora. Odśwież stronę skrótem <b>Cmd+Shift+R</b> — bieżąca wycena zostanie.</div>`}
     <header class="top">
-      <button class="top__menu" onClick=${przelaczNav} title=${navZw ? "Pokaż menu" : "Schowaj menu"} aria-label=${navZw ? "Pokaż menu" : "Schowaj menu"} aria-expanded=${!navZw}>${navZw ? "☰" : "«"}</button>
+      <button class="top__menu" onClick=${przelaczNav} title="Menu" aria-label=${navOtw ? "Zamknij menu" : "Otwórz menu"} aria-expanded=${navOtw}>${navOtw ? "×" : "☰"}</button>
       <span class="top__brand">KHOREI <span>Kalkulator</span><small>${VERSION}</small></span>
-      <span class="top__status">${view === "wycena" ? `${wycAkt?.numer || ""} · ${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}${wycAkt?.warianty.length > 1 ? ` · ${wariantAkt?.nazwa || ""}` : ""}` : ""}</span>
+      <span class="top__status">${view !== "wycena" && html`<b>${{ wyceny: "Wyceny robocze", zlecenia: "Zlecenia", raporty: "Raporty", kalendarz: "Kalendarz", magazyn: "Magazyn papieru", maszyny: "Maszyny", cenniki: "Cenniki" }[view] || ""}</b>`}${view === "wycena" && html`<b>${wycAkt?.numer || ""}</b> ${wycAkt && wycAkt.status !== "robocza" ? html`<span class=${`status is--${statusWyceny(wycAkt.status)}`}>${wycAkt.status}</span> ` : ""}<span class="top__nazwa">${z.nazwa || "Nowa wycena"}${z.klient ? ` · ${z.klient}` : ""}</span>
+        ${wycAkt && moze(konto, "wycena") && html`<${OpcjeMenu} wyc=${wycAkt} wariantId=${W.a.wariantId} akcje=${akcjeWariantow} />`}`}</span>
       <div class="top__actions">${moze(konto, "wycena") && html`<button class="btn" onClick=${nowe}>Nowa wycena</button>`}
         <span class="top__user">${konto.imie}${konto.ini ? ` · ${konto.ini}` : ""} ${ROLE[konto.rola]?.nazwa !== konto.imie ? html`<small>${ROLE[konto.rola]?.nazwa || ""}</small>` : ""}</span><button class="link" onClick=${onWyloguj}>Wyloguj</button></div>
     </header>
-    <nav class="nav">
+    ${navOtw && html`<button class="nav__tlo" aria-label="Zamknij menu" onClick=${() => setNavOtw(false)}></button>`}
+    <nav class="nav" aria-hidden=${!navOtw} inert=${!navOtw} onClick=${(e) => { if (e.target.closest("button")) setNavOtw(false); }}>
       ${moze(konto, "wycena") && html`<button class=${view === "wycena" ? "is--on" : ""} onClick=${() => setView("wycena")}>Wycena</button>`}
       ${moze(konto, "wycena") && html`<button class=${view === "wyceny" ? "is--on" : ""} onClick=${() => setView("wyceny")}>Wyceny robocze <small>${roboczych || ""}</small></button>`}
       <button class=${view === "zlecenia" ? "is--on" : ""} onClick=${() => setView("zlecenia")}>Zlecenia <small>${aktywne || ""}</small></button>
