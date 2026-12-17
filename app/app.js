@@ -841,6 +841,16 @@ function GrainLines({ w, h, axis, step = 22 }) {
 const WID_DOMYSLNY = { ukryte: new Set(), ciecie: true };
 const KOLOR_CIECIA = "#111";
 const liniaCiecia = (x1, y1, x2, y2) => html`<line x1=${x1} y1=${y1} x2=${x2} y2=${y2} stroke=${KOLOR_CIECIA} stroke-width="1.1" stroke-dasharray="7 3 1.5 3" vector-effect="non-scaling-stroke" />`;
+// Znaczniki introligatorskie (Radek 17.12.2026): krótkie kreski poza obszarem użytków ze spadami, w przedłużeniu każdej
+// linii cięcia — tak, jak drukuje się je na formatce. xs / ys = pozycje cięć, (x0..x1, y0..y1) = obszar ze spadami.
+function znacznikiCiecia(xs, ys, x0, x1, y0, y1, odsun, dl) {
+  if (!(dl > 0)) return [];
+  const L = (a, b, c, d) => html`<line x1=${a} y1=${b} x2=${c} y2=${d} stroke="#111" stroke-width="1.2" vector-effect="non-scaling-stroke" />`;
+  return [
+    ...xs.flatMap((x) => [L(x, y0 - odsun - dl, x, y0 - odsun), L(x, y1 + odsun, x, y1 + odsun + dl)]),
+    ...ys.flatMap((y) => [L(x0 - odsun - dl, y, x0 - odsun, y), L(x1 + odsun, y, x1 + odsun + dl, y)]),
+  ];
+}
 // Unikalne pozycje cięć (cięcia na styku liczymy raz)
 const unikalne = (xs) => [...new Set(xs.map((v) => Math.round(v * 100) / 100))].sort((a, b) => a - b);
 function koloryImpozycji(z, s, wid = WID_DOMYSLNY) {
@@ -876,6 +886,8 @@ function rysujBlok(BL, i, x, y, r, out, wid, uzytek) {
 // Użytek; na rysunkach formatki z napisem: Awers / Rewers / nazwa wzoru (Radek 17.12.2026). Licznik idzie w kolejności
 // rysowania, więc kolejne miejsca na formatce dostają kolejne wzory (jak w rozkładzie wzorów na cyfrze).
 const rysUzytek = (out, wid = WID_DOMYSLNY) => { let n = 0; return (x, y, w, h) => {
+  const sp = wid.spadUz || 0;   // spad użytku (połowa rozcinki — spady sąsiadów stykają się)
+  if (sp > 0) out.push(html`<rect x=${x - sp} y=${y - sp} width=${w + 2 * sp} height=${h + 2 * sp} fill="#e2e2dc" stroke="none" />`);
   out.push(html`<rect x=${x} y=${y} width=${w} height=${h} fill="#f0f0ec" stroke="#111" stroke-opacity=".5" vector-effect="non-scaling-stroke" />`);
   const t = wid.napisy && wid.etyk ? wid.etyk(n) : ""; n++;
   if (t) { const fs = Math.max(1.5, Math.min(h * 0.2, (w / Math.max(4, t.length)) * 1.5)); out.push(html`<text x=${x + w / 2} y=${y + h / 2} font-size=${fs} text-anchor="middle" dominant-baseline="central" fill="#111" fill-opacity=".72" font-family="inherit">${t}</text>`); }
@@ -891,12 +903,16 @@ function wnetrzeFormatki(s, x0, y0, rot, wid = WID_DOMYSLNY) {
   }
   return { out, ...g };
 }
-// Linie cięcia formatki druku na jednostki: przy blokach cięcie po zewnętrznej krawędzi spadu (spady sąsiadów stykają się —
-// jedno cięcie), przy użytkach po krawędziach netto (rozcinka > 0 → dwa cięcia na przerwę, 0 → jedno na styku)
+// Znaczniki cięcia formatki druku: przy blokach w przedłużeniu cięć po zewnętrznej krawędzi spadu formatek technologii,
+// przy użytkach — w przedłużeniu krawędzi netto (rozcinka > 0 → dwa znaczniki na przerwę, 0 → jeden na styku)
 function cieciaFormatki(s, g) {
-  const sp = (s.bloki || [])[0]?.spad || 0;
-  const X = unikalne(g.xs.flatMap((x) => [x - sp, x + g.uw + sp])), Y = unikalne(g.ys.flatMap((y) => [y - sp, y + g.uh + sp]));
-  return [...X.map((x) => liniaCiecia(x, 0, x, g.H)), ...Y.map((y) => liniaCiecia(0, y, g.W, y))];
+  const BL = s.bloki || [], spB = BL[0]?.spad || 0, spU = BL.length ? 0 : (s.formatka.gap || 0) / 2;
+  const X = unikalne(g.xs.flatMap((x) => [x - spB, x + g.uw + spB])), Y = unikalne(g.ys.flatMap((y) => [y - spB, y + g.uh + spB]));
+  const zew = spB || spU;   // zewnętrzny spad obszaru
+  const x0 = g.xs[0] - zew, x1 = g.xs[g.xs.length - 1] + g.uw + zew, y0 = g.ys[0] - zew, y1 = g.ys[g.ys.length - 1] + g.uh + zew;
+  const wolne = Math.min(x0, y0, g.W - x1, g.H - y1);
+  const odsun = Math.min(2, Math.max(0.5, wolne * 0.3)), dl = Math.min(5, Math.max(1.5, wolne - odsun - 0.3));
+  return znacznikiCiecia(X, Y, x0, x1, y0, y1, odsun, dl);
 }
 function ArkuszSVG({ plan, s, M, z, kadr = null, wid = WID_DOMYSLNY }) {
   const A = plan.arkusz, f = s.formatka, K = koloryImpozycji(z, s, wid);
@@ -928,7 +944,8 @@ function ArkuszSVG({ plan, s, M, z, kadr = null, wid = WID_DOMYSLNY }) {
 // Rzut formatki druku: ten sam rysunek wnętrza co na arkuszu, w powiększeniu, z liniami cięcia na jednostki
 function FormatkaSVG({ s, grainAxis, z, wid = WID_DOMYSLNY }) {
   const f = s.formatka, K = koloryImpozycji(z, s, wid);
-  const g = wnetrzeFormatki(s, 0, 0, false, { ...wid, napisy: true });
+  const BLf = s.bloki || [];
+  const g = wnetrzeFormatki(s, 0, 0, false, { ...wid, napisy: true, spadUz: (BLf.length ? BLf[BLf.length - 1].gapWewn : f.gap || 0) / 2 });
   return html`<svg viewBox=${`-3 -3 ${f.w + 6} ${f.h + 6}`} role="img" aria-label="Rzut formatki">
     <rect x="0" y="0" width=${f.w} height=${f.h} fill="#fff" stroke="none" />
     ${K.formatkaKanapka && html`<rect x="0" y="0" width=${f.w} height=${f.h} fill="none" stroke=${K.kasz} stroke-width="5" vector-effect="non-scaling-stroke" />`}
@@ -948,30 +965,33 @@ function PrzelacznikiRzutu({ s, z, wid, setWid }) {
   for (const b of s.bloki || []) if (!tech.some((t) => t.typ === b.typ)) tech.push({ typ: b.typ, k: b.kolor, t: `formatka: ${TYPY[b.typ].nazwa.toLowerCase()} (${b.n} uż., spad ${mm(b.spad)} mm)` });
   const przelacz = (typ) => { const u = new Set(wid.ukryte); u.has(typ) ? u.delete(typ) : u.add(typ); setWid({ ...wid, ukryte: u }); };
   return html`<div class="rzut-przel" role="group" aria-label="Pokaż na rysunku">
-    <button class=${`rzut-przel__btn${wid.ciecie ? " is--on" : ""}`} aria-pressed=${wid.ciecie} onClick=${() => setWid({ ...wid, ciecie: !wid.ciecie })}><i class="is--ciecie"></i>linie cięcia</button>
+    <button class=${`rzut-przel__btn${wid.ciecie ? " is--on" : ""}`} aria-pressed=${wid.ciecie} onClick=${() => setWid({ ...wid, ciecie: !wid.ciecie })}><i class="is--ciecie"></i>znaczniki cięcia</button>
     ${tech.map((t) => html`<button class=${`rzut-przel__btn${wid.ukryte.has(t.typ) ? "" : " is--on"}`} aria-pressed=${!wid.ukryte.has(t.typ)} style=${`--k:${t.k}`} onClick=${() => przelacz(t.typ)}><i class=${t.kan ? "is--kan" : ""}></i>${t.t}</button>`)}
-    <span class="rzut-przel__info"><i class="is--uz"></i>użytek</span><span class="rzut-przel__info"><i class="is--grain"></i>włókno</span>
+    <span class="rzut-przel__info"><i class="is--uz"></i>użytek</span><span class="rzut-przel__info"><i class="is--spad"></i>spad</span><span class="rzut-przel__info"><i class="is--grain"></i>włókno</span>
   </div>`;
 }
 // Formatka technologii osobno: rdzeń, spad naokoło i linie cięcia do następnego poziomu (najpierw obcięcie spadu, potem
 // cięcie na jednostki — na styku jedno cięcie, przez rozcinkę dwa)
 function BlokSVG({ s, i, wid = WID_DOMYSLNY }) {
   const BL = s.bloki, p = BL[i], out = [], sp = p.spad || 0;
-  rysujBlok(BL, i, 0, 0, false, out, wid, rysUzytek(out, { ...wid, napisy: true }));
-  const ciecia = [];
+  rysujBlok(BL, i, 0, 0, false, out, wid, rysUzytek(out, { ...wid, napisy: true, spadUz: BL[BL.length - 1].gapWewn / 2 }));
+  const znaczniki = [];
   if (wid.ciecie) {
+    // cięcia: obcięcie spadu formatki (krawędzie rdzenia) + cięcia między jednostkami (po ich spadach, jeśli są blokami)
     const nast = BL[i + 1], spN = nast?.spad || 0;
     const xs = unikalne([0, p.w, ...Array.from({ length: p.nx }, (_, a) => a * (p.uw + p.gapWewn)).flatMap((x) => [x - spN, x + p.uw + spN])]).filter((x) => x >= -0.01 && x <= p.w + 0.01);
     const ys = unikalne([0, p.h, ...Array.from({ length: p.ny }, (_, b) => b * (p.uh + p.gapWewn)).flatMap((y) => [y - spN, y + p.uh + spN])]).filter((y) => y >= -0.01 && y <= p.h + 0.01);
-    ciecia.push(...xs.map((x) => liniaCiecia(x, -sp, x, p.h + sp)), ...ys.map((y) => liniaCiecia(-sp, y, p.w + sp, y)));
+    znaczniki.push(...znacznikiCiecia(xs, ys, -sp, p.w + sp, -sp, p.h + sp, 1.5, 4));
   }
-  return html`<svg viewBox=${`${-sp - 2} ${-sp - 2} ${p.w + 2 * sp + 4} ${p.h + 2 * sp + 4}`} role="img" aria-label="Formatka technologii">${out}${ciecia}</svg>`;
+  const pad = sp + (wid.ciecie ? 6.5 : 2);
+  return html`<svg viewBox=${`${-pad} ${-pad} ${p.w + 2 * pad} ${p.h + 2 * pad}`} role="img" aria-label="Formatka technologii">${out}${znaczniki}</svg>`;
 }
 function UzytekSVG({ z, wid = WID_DOMYSLNY }) {
-  const w = z.uzytek.w, h = z.uzytek.h, sp = Math.max(0, (z.rozcinka || 0) / 2);
-  return html`<svg viewBox=${`${-sp - 2} ${-sp - 2} ${w + 2 * sp + 4} ${h + 2 * sp + 4}`} role="img" aria-label="Użytek">
-    ${sp > 0 && html`<rect x=${-sp} y=${-sp} width=${w + 2 * sp} height=${h + 2 * sp} fill="none" stroke="#77776f" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" />`}
-    <rect x="0" y="0" width=${w} height=${h} fill="#f0f0ec" stroke=${wid.ciecie ? KOLOR_CIECIA : "#111"} stroke-width="1.4" stroke-dasharray=${wid.ciecie && sp > 0 ? "7 3 1.5 3" : "none"} vector-effect="non-scaling-stroke" />
+  const w = z.uzytek.w, h = z.uzytek.h, sp = Math.max(0, (z.rozcinka || 0) / 2), pad = sp + (wid.ciecie ? 7 : 2);
+  return html`<svg viewBox=${`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} role="img" aria-label="Użytek">
+    ${sp > 0 && html`<rect x=${-sp} y=${-sp} width=${w + 2 * sp} height=${h + 2 * sp} fill="#e2e2dc" stroke="none" />`}
+    <rect x="0" y="0" width=${w} height=${h} fill="#f0f0ec" stroke="#111" stroke-opacity=".6" stroke-width="1" vector-effect="non-scaling-stroke" />
+    ${wid.ciecie && znacznikiCiecia([0, w], [0, h], -sp, w + sp, -sp, h + sp, 1.5, 4.5)}
     ${wid.etyk && html`<text x=${w / 2} y=${h / 2} font-size=${Math.min(h * 0.2, w * 0.12)} text-anchor="middle" dominant-baseline="central" fill="#111" fill-opacity=".72">${wid.etyk(0)}</text>`}
   </svg>`;
 }

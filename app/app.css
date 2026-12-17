@@ -595,3 +595,5 @@ input[type=date].mini { width: auto; }
 .kroki-imp__nr { grid-row: span 2; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--bg, #fff); font-size: 11px; display: flex; align-items: center; justify-content: center; }
 .kroki-imp__opis b { color: var(--fg); font-weight: 500; display: flex; gap: 6px; align-items: flex-start; }
 .kroki-imp__opis b i { flex: none; width: 10px; height: 10px; margin-top: 3px; border: 2px solid; border-radius: 1px; }
+.rzut-przel__btn i.is--ciecie { border: 0; width: 12px; height: 12px; background: linear-gradient(#111,#111) 0 5px/4px 1.2px no-repeat, linear-gradient(#111,#111) 8px 5px/4px 1.2px no-repeat, linear-gradient(#111,#111) 5px 0/1.2px 4px no-repeat, linear-gradient(#111,#111) 5px 8px/1.2px 4px no-repeat; }
+.rzut-przel__info i.is--spad { background: #e2e2dc; border: 0; }
