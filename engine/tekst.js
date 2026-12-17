@@ -68,7 +68,15 @@ function nakladOpis(z, S, kasz) {
   if (L.length > 1) {
     const suma = L.reduce((a, w) => a + w.naklad, 0);
     // Wariant „inny niż wszystkie”: jego dodatkowe technologie w nawiasie
-    const extra = (w) => { const d = S.filter((k) => k.wariant === w.id).map((k) => opisKroku(k, kasz)[1]).filter(Boolean); return d.length ? ` (dodatkowo: ${d.join(", ")})` : ""; };
+    // Wariant z własną specyfikacją (17.12.2026): papier i druk tego wariantu w nawiasie; stary „inny” — dodatkowe technologie
+    const extra = (w) => {
+      if (w.wlasna && w.spec) {
+        const Sw = Array.isArray(w.spec.sciezka) ? w.spec.sciezka : [];
+        const druk = Sw.map((k) => opisKroku(k, kasz)).filter(([g]) => g === "druk").map(([, o]) => o).join(" + ");
+        return ` (${[`papier: ${papierOpis(w.spec.papier) || "—"}`, druk && `druk: ${druk}`].filter(Boolean).join("; ")})`;
+      }
+      const d = S.filter((k) => k.wariant === w.id).map((k) => opisKroku(k, kasz)[1]).filter(Boolean); return d.length ? ` (dodatkowo: ${d.join(", ")})` : "";
+    };
     return [`Nakład: ${suma} szt. (${wzorow(L.length)})`, ...L.map((w) => `    ${(w.nazwa || "").trim() || `Wariant ${w.nr}`}: ${w.naklad} szt.${extra(w)}`)];
   }
   const n = Math.max(1, z.wzory || 1);

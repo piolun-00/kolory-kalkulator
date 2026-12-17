@@ -18,6 +18,7 @@ import { nazwyOpcji, bazaWycen, nowaWycena, zapiszWariant, zapiszCene, dodajWari
 import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE, KONTA } from "./konta.js";
 import { etapyProdukcji, postep } from "../engine/produkcja.js";
 import { planuj, wariantFormatki, wloknoFormatki, listaWzorow } from "../engine/cut.js";
+import { grupyProdukcji, grupaWariantu, polaczWyceny, ustawWlasna, ustawWspolna, powielWariant, specyfikacjaZ, zWariantu as zWariantuSpec, nowyIdWariantu } from "../engine/warianty.js";
 import { TYPY, KOLEJNOSC, BLOK_DOMYSLNY, sciezkaZ, mapaTech, bloki as blokiSciezki, nowyKrok, dodajKrok as dodajKrokSciezki, usunKrok, przesunKrok, przeniesWzgledem, ustawKaszerowanie, walidujIlosci, kolorTechnologii, nazwaKroku } from "../engine/sciezka.js";
 import { porownaj, wyroznione, cenaArkusza } from "../engine/pricing.js";
 import { przywrocZlecenie, ustawMaterialy, ustawTermin, bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA, oznaczEtap, cofnijEtap, zuzyjZBufora } from "../engine/magazyn.js";
@@ -249,7 +250,6 @@ function opisZakresu(k, kasz, z) {
   if (!kasz) return "";
   return { A: "awers", B: "rewers", AB: "awers + rewers", wspolny: "cała kanapka" }[zakresKroku(k, kasz)];
 }
-const nowyIdWariantu = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // Parametry technologii — te same pola co dotąd, teraz przy kroku ścieżki
 function ParametryKroku({ z, up, k, set, M, C, kasz }) {
@@ -383,8 +383,22 @@ function KrokiLista({ z, up, M, C, filtr, nowy, typy, pusto }) {
   const widoczne = S.filter(filtr);
   const [otwarte, setOtwarte] = useState(() => new Set());
   const [wybor, setWybor] = useState(false);
+  const [zazn, setZazn] = useState(() => new Set());
+  const [szukaj, setSzukaj] = useState("");
   const przelacz = (id) => setOtwarte((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const dodaj = (typ) => { const k = nowyKrok(typ, nowy(typ)); up((x) => { x.sciezka = dodajKrokSciezki(sciezkaZ(x), k); }); setOtwarte((o) => new Set([...o, k.id])); setWybor(false); };
+  // Wybór technologii (Radek 17.12.2026): rozwijana lista, alfabetycznie, z wyszukiwarką, kilka naraz
+  const bezOgonkow = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
+  const lista = typy.slice().sort((a, b) => TYPY[a].nazwa.localeCompare(TYPY[b].nazwa, "pl"))
+    .filter((t) => !szukaj.trim() || bezOgonkow(TYPY[t].nazwa).includes(bezOgonkow(szukaj.trim())));
+  const zamknijWybor = () => { setWybor(false); setZazn(new Set()); setSzukaj(""); };
+  const dodajZaznaczone = (extra = null) => {
+    const typyDo = extra ? [extra] : typy.filter((t) => zazn.has(t));
+    if (!typyDo.length) return;
+    const nowe = typyDo.map((t) => nowyKrok(t, nowy(t)));
+    up((x) => { let S = sciezkaZ(x); for (const k of nowe) S = dodajKrokSciezki(S, k); x.sciezka = S; });
+    setOtwarte((o) => new Set([...o, ...nowe.map((k) => k.id)]));
+    zamknijWybor();
+  };
   const sort = useSortowanie((id, cel, po) => up((x) => { x.sciezka = przeniesWzgledem(sciezkaZ(x), id, cel, po); }));
   return html`<div class="kroki">
     ${widoczne.length ? widoczne.map((k) => html`<${KrokKarta} key=${k.id} z=${z} up=${up} k=${k} nr=${S.indexOf(k) + 1} M=${M} C=${C} kasz=${kasz}
@@ -393,8 +407,18 @@ function KrokiLista({ z, up, M, C, filtr, nowy, typy, pusto }) {
       usun=${() => up((x) => { x.sciezka = usunKrok(sciezkaZ(x), k.id); })} />`)
       : html`<p class="empty">${pusto}</p>`}
     ${wybor ? html`<div class="dodaj-tech">
-        <div class="dodaj-tech__head"><b>Dodaj technologię</b><button class="link" onClick=${() => setWybor(false)}>Anuluj</button></div>
-        <div class="dodaj-tech__lista">${typy.map((typ) => html`<button style=${`--k:${kolorTechnologii(typ)}`} onClick=${() => dodaj(typ)}><span class="krok__kolor"></span>${TYPY[typ].nazwa}</button>`)}</div>
+        <input class="dodaj-tech__szukaj" type="search" placeholder="Szukaj technologii…" value=${szukaj} autofocus
+          onInput=${(e) => setSzukaj(e.target.value)} onKeyDown=${(e) => { if (e.key === "Escape") zamknijWybor(); if (e.key === "Enter") { if (zazn.size) dodajZaznaczone(); else if (lista.length === 1) dodajZaznaczone(lista[0]); } }} />
+        <div class="dodaj-tech__lista" role="listbox" aria-multiselectable="true">
+          ${lista.map((typ) => html`<label class="dodaj-tech__opcja" style=${`--k:${kolorTechnologii(typ)}`}>
+            <input type="checkbox" checked=${zazn.has(typ)} onChange=${() => setZazn((o) => { const n = new Set(o); n.has(typ) ? n.delete(typ) : n.add(typ); return n; })} />
+            <span class="krok__kolor"></span>${TYPY[typ].nazwa}</label>`)}
+          ${!lista.length && html`<p class="empty">Nic nie pasuje do „${szukaj}”.</p>`}
+        </div>
+        <div class="dodaj-tech__dol">
+          <button class="btn is--primary" disabled=${!zazn.size} onClick=${() => dodajZaznaczone()}>Dodaj${zazn.size ? ` (${zazn.size})` : ""}</button>
+          <button class="link" onClick=${zamknijWybor}>Anuluj</button>
+        </div>
       </div>`
       : html`<button class="btn dodaj" onClick=${() => setWybor(true)}>+ Dodaj technologię</button>`}
   </div>`;
@@ -521,46 +545,142 @@ function PodsumowanieKonfiguracji({ z, M, C }) {
   </div>`;
 }
 
-function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariantId, akcje }) {
+// Zapis do własnej specyfikacji wariantu: komponenty specyfikacji edytują „widok” wyceny (informacje + spec wariantu),
+// a zmiany pól specyfikacji wracają do w.spec. Ta sama sztuczka dla podglądu („Przyjmij jako formatkę do druku”).
+const upWariantu = (up, id) => (fn) => up((x) => {
+  const i = x.wzoryLista.findIndex((q) => q.id === id);
+  if (i < 0) return;
+  const zz = zWariantuSpec(x, x.wzoryLista[i]);
+  fn(zz);
+  x.wzoryLista[i].spec = specyfikacjaZ(zz);
+});
+
+// Specyfikacja produkcji: papier, format druku, technologie. Przy kaszerowaniu podzakładki Awers / Rewers / Kaszerowanie
+// (formatka kaszerowania jest wspólna dla obu stron — użytki muszą do siebie przylegać).
+function SpecEdytor({ zs, ups, M, C, db, edytujWKartotece, strona, setStrona }) {
+  const T = mapaTech(zs);
+  const kasz = !!T.kaszerowanie?.on;
+  const S = sciezkaZ(zs);
+  const F = zs.formatka, setF = (patch) => ups((x) => { Object.assign(x.formatka, patch); });
+  const typyWszystkie = KOLEJNOSC.filter((t) => t !== "kaszerowanie");
+  const sortS = useSortowanie((id, cel, po) => ups((x) => { x.sciezka = przeniesWzgledem(sciezkaZ(x), id, cel, po); }));
+  const formatDruku = (tytul) => html`<${Podblok} tytul=${tytul}>
+    ${F.tryb === "wybrana" ? html`<div class="grid2">
+      <${Sel} label="Format" value=${F.format} options=${FORMATKI.map(([a, l]) => [a, l])} onChange=${(x_) => { const f = FORMATKI.find((q) => q[0] === x_); setF(x_ === "inna" ? { format: x_ } : { format: x_, w: f[2], h: f[3] }); }} />
+      <${Sel} label="Włókno" value=${F.wlokno} options=${[["dlugie", "Długie (LG)"], ["krotkie", "Krótkie (SG)"]]} onChange=${(x_) => setF({ wlokno: x_ })} />
+    </div>
+    ${F.format === "inna" && html`<div class="grid2">
+      <${Num} label="Bok A" unit="mm" value=${F.w} onChange=${(x_) => setF({ w: x_ })} />
+      <${Num} label="Bok B" unit="mm" value=${F.h} onChange=${(x_) => setF({ h: x_ })} /></div>`}` : html`<p class="f__hint">Format i włókno dobiera kalkulator (najtańszy układ).</p>`}
+    <${PodsumowanieKonfiguracji} z=${zs} M=${M} C=${C} />
+    <${Wiecej} id="druk" label="Dobór automatyczny, margines, siatka">
+      <${Seg} value=${F.tryb} options=${[["wybrana", "Wskazuję format"], ["auto", "Dobierz za mnie"]]} onChange=${(x_) => setF({ tryb: x_ })} />
+      <div class="grid2">
+        <${Num} label="Margines" unit="mm" value=${zs.margines} onChange=${(x_) => ups((x) => { x.margines = x_; })} />
+        ${!T.cyfra?.on && (T.sito?.on || T.tloczenie?.on || T.letterpress?.on) && html`<${Sel} label="Montaż na formatce" value=${String(zs.montaz || 0)} onChange=${(x_) => ups((x) => { x.montaz = +x_; })}
+          options=${[["0", "Dobierz (1–4)"], ["1", "Jedynki"], ["2", "Dwójki"], ["3", "Trójki"], ["4", "Czwórki"]]} />`}
+      </div>
+      ${F.tryb === "wybrana" && html`
+        <${Check} label="Ustaw siatkę ręcznie" checked=${F.siatka} onChange=${(x_) => setF({ siatka: x_ })} />
+        ${F.siatka && html`<div class="grid3">
+          <${Num} label="W poziomie" value=${F.nx} hint="0 = najwięcej" onChange=${(x_) => setF({ nx: Math.round(x_) })} />
+          <${Num} label="W pionie" value=${F.ny} hint="0 = najwięcej" onChange=${(x_) => setF({ ny: Math.round(x_) })} />
+          <${Sel} label="Jednostka" value=${String(F.urot)} options=${[["auto", "Wg włókna"], ["false", "Prosto"], ["true", "Obrócona"]]} onChange=${(x_) => setF({ urot: x_ === "auto" ? "auto" : x_ === "true" })} />
+        </div>`}`}
+    </${Wiecej}>
+  </${Podblok}>`;
+  if (!kasz) return html`
+    ${formatDruku("Format druku")}
+    <${PapierSekcja} z=${zs} up=${ups} db=${db} C=${C} M=${M} edytujWKartotece=${edytujWKartotece} />
+    <${Podblok} tytul="Technologie">
+      <${KrokiLista} z=${zs} up=${ups} M=${M} C=${C} filtr=${(k) => !k.wariant} nowy=${() => ({})} typy=${typyWszystkie} pusto="Brak technologii — dodaj pierwszą, np. druk cyfrowy." />
+    </${Podblok}>`;
+  return html`
+    <nav class="strony" role="tablist">
+      ${[["A", "Awers"], ["B", "Rewers"], ["K", "Kaszerowanie"]].map(([k, l]) => html`<button role="tab" aria-selected=${strona === k} onClick=${() => setStrona(k)}>${l}</button>`)}
+    </nav>
+    ${strona === "A" && html`
+      <${PapierSekcja} z=${zs} up=${ups} db=${db} C=${C} M=${M} edytujWKartotece=${edytujWKartotece} />
+      <${Podblok} tytul="Technologie — awers">
+        <${KrokiLista} z=${zs} up=${ups} M=${M} C=${C} filtr=${(k) => !k.wariant && TYPY[k.typ]?.strona && k.strona !== "B"} nowy=${() => ({ strona: "A" })}
+          typy=${typyWszystkie.filter((t) => TYPY[t].strona)} pusto="Awers bez zadruku i uszlachetnień. Dodaj np. druk cyfrowy." />
+      </${Podblok}>`}
+    ${strona === "B" && html`
+      <${Papier2Sekcja} z=${zs} up=${ups} db=${db} C=${C} edytujWKartotece=${edytujWKartotece} />
+      <${Podblok} tytul="Technologie — rewers">
+        <${KrokiLista} z=${zs} up=${ups} M=${M} C=${C} filtr=${(k) => !k.wariant && (k.strona === "B" || k.strona === "AB")} nowy=${() => ({ strona: "B" })}
+          typy=${typyWszystkie.filter((t) => TYPY[t].strona)} pusto="Rewers bez zadruku i uszlachetnień." />
+      </${Podblok}>`}
+    ${strona === "K" && html`
+      <p class="f__hint">Kaszerowanie ma jedną, wspólną formatkę dla awersu i rewersu — użytki obu stron muszą do siebie przylegać po sklejeniu. Na niej dzieje się też wszystko po sklejeniu.</p>
+      ${formatDruku("Formatka kaszerowania (wspólna)")}
+      <${Podblok} tytul="Po sklejeniu (cała kanapka)">
+        <${KrokiLista} z=${zs} up=${ups} M=${M} C=${C} filtr=${(k) => !k.wariant && !TYPY[k.typ]?.strona} nowy=${() => ({})}
+          typy=${typyWszystkie.filter((t) => !TYPY[t].strona)} pusto="Dodaj np. sztancowanie albo cięcie na użytki." />
+      </${Podblok}>
+      ${S.length > 0 && html`<${Wiecej} id="sciezka" label=${`Cała ścieżka produkcji (${S.length})`}>
+        <ol class="sciezka">${S.map((k, i) => html`<li class=${sortS.klasa(k.id)} style=${`--k:${kolorTechnologii(k.typ)}`} ...${sortS.uchwyt(k.id)} ...${sortS.cel(k.id)}>
+          <span class="uchwyt" aria-hidden="true">⠿</span><span class="krok__nr">${i + 1}</span><span class="krok__kolor"></span>
+          <span class="link" role="button" tabIndex="0" onClick=${() => setStrona(k.strona === "B" ? "B" : TYPY[k.typ]?.strona ? "A" : "K")}>${nazwaKroku(k)}</span>
+          <small>${opisZakresu(k, true, zs)}</small>
+        </li>`)}</ol>
+        <p class="f__hint">Kolejność całej produkcji (obie strony + kanapka) — przeciągnij krok w górę lub w dół.</p>
+      </${Wiecej}>`}`}`;
+}
+
+// Formularz wyceny (Radek 17.12.2026): Informacje wstępne → „+ Dodaj produkt” (specyfikacja) / warianty.
+// Pierwszy wariant ma specyfikację wspólną dla wszystkich; kolejne dziedziczą albo mają własną. Powiel: prawy przycisk
+// na zakładce wariantu albo przycisk w nagłówku wariantu.
+function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, tab, setTab }) {
   const T = mapaTech(z);
   const kasz = !!T.kaszerowanie?.on;
   const warianty = !!z.wzoryRozne;
   const L = warianty ? z.wzoryLista || [] : [];
-  // Zakładki: Specyfikacja zlecenia (zawsze) · Awers + Rewers (kaszerowany) · warianty z inną technologią
-  const [tab, setTab] = useState("S");
-  const aktTab = (tab === "A" || tab === "B") && !kasz ? "S" : tab.startsWith("w:") && !L.some((w) => w.inny && `w:${w.id}` === tab) ? "S" : tab;
-  const S = sciezkaZ(z);
-  const F = z.formatka, setF = (patch) => up((x) => { Object.assign(x.formatka, patch); });
-  const ciezki = z.papier.gram >= M.cyfra.progWloknaGram;
+  const dodany = z.produktDodany !== false;
+  const [strona, setStrona] = useState("A");
+  const [menu, setMenu] = useState(null);
+  const [pytaj, setPytaj] = useState("");
+  const dwaKlik = (k, fn) => () => { if (pytaj !== k) { setPytaj(k); setTimeout(() => setPytaj(""), 3500); return; } setPytaj(""); fn(); };
+  useEffect(() => { if (!menu) return; const zamknij = () => setMenu(null); addEventListener("click", zamknij); addEventListener("keydown", zamknij); return () => { removeEventListener("click", zamknij); removeEventListener("keydown", zamknij); }; }, [menu]);
+  const aktTab = tab.startsWith("w:") ? (L.some((w) => `w:${w.id}` === tab) ? tab : L[0] ? `w:${L[0].id}` : "info") : tab === "spec" && (warianty || !dodany) ? (warianty && L[0] ? `w:${L[0].id}` : "info") : tab;
   const ustawKasz = (on) => up((x) => {
     x.technologie.kaszerowanie = { ...(x.technologie.kaszerowanie || {}), on };
-    x.sciezka = ustawKaszerowanie(sciezkaZ(x), on);
-    // Kaszerowane = druk jednostronny na każdym papierze: „4+4” → 4+0 na obu papierach
-    if (on) x.sciezka = x.sciezka.map((k) => { const m = k.typ === "cyfra" && String(k.kolor || "").match(/^(\d)\+(\d)$/); return m && m[2] !== "0" ? { ...k, kolor: `${m[1]}+0`, strona: "AB" } : k; });
+    const zm = (y) => { y.sciezka = ustawKaszerowanie(sciezkaZ(y), on); if (on) y.sciezka = y.sciezka.map((k) => { const m = k.typ === "cyfra" && String(k.kolor || "").match(/^(\d)\+(\d)$/); return m && m[2] !== "0" ? { ...k, kolor: `${m[1]}+0`, strona: "AB" } : k; }); };
+    zm(x);
+    // warianty z własną specyfikacją też stają się kaszerowane
+    for (const w of x.wzoryLista || []) if (w.wlasna && w.spec) { const zz = { ...x, ...w.spec }; zz.technologie = { ...(w.spec.technologie || {}), kaszerowanie: { on } }; zm(zz); w.spec = specyfikacjaZ(zz); }
   });
-  const ustawWarianty = (on) => up((x) => {
-    x.wzoryRozne = on;
-    // Włączenie wariantów = od razu dwa, nakład podzielony na pół (suma zgadza się z nakładem)
-    if (on && (x.wzoryLista || []).length < 2) { const a = Math.ceil(x.naklad / 2); x.wzoryLista = [{ id: nowyIdWariantu(), nazwa: "Wariant 1", naklad: a }, { id: nowyIdWariantu(), nazwa: "Wariant 2", naklad: x.naklad - a }]; }
-    if (on) x.wzoryLista = x.wzoryLista.map((w) => ({ ...w, id: w.id || nowyIdWariantu() }));
-    if (!on) x.sciezka = sciezkaZ(x).filter((k) => !k.wariant);
-  });
-  const v = walidujIlosci(z);
-  const typyWszystkie = KOLEJNOSC.filter((t) => t !== "kaszerowanie");
-  const sortS = useSortowanie((id, cel, po) => up((x) => { x.sciezka = przeniesWzgledem(sciezkaZ(x), id, cel, po); }));
-  const Linny = L.filter((w) => w.inny);
+  const ustawWarianty = (on) => {
+    up((x) => {
+      x.wzoryRozne = on;
+      if (on && (x.wzoryLista || []).length < 2) { const a = Math.ceil(x.naklad / 2); x.wzoryLista = [{ id: nowyIdWariantu(), nazwa: "Wariant 1", naklad: a }, { id: nowyIdWariantu(), nazwa: "Wariant 2", naklad: x.naklad - a }]; }
+      if (on) { x.wzoryLista = x.wzoryLista.map((w) => ({ ...w, id: w.id || nowyIdWariantu() })); x.produktDodany = true; }
+    });
+  };
+  const dodajWariant = () => { const id = nowyIdWariantu(); up((x) => { if (!x.wzoryRozne || (x.wzoryLista || []).length < 1) { x.wzoryRozne = true; x.wzoryLista = [{ id: nowyIdWariantu(), nazwa: "Wariant 1", naklad: x.naklad }]; } x.wzoryLista = [...x.wzoryLista, { id, nazwa: `Wariant ${x.wzoryLista.length + 1}`, naklad: 0 }]; x.produktDodany = true; }); setTab(`w:${id}`); };
+  const powiel = (id) => { let nid = null; up((x) => { const r = powielWariant(x, id); Object.assign(x, r.z); nid = r.id; }); setTimeout(() => nid && setTab(`w:${nid}`), 0); };
+  const usunW = (id) => { up((x) => { x.wzoryLista = x.wzoryLista.filter((q) => q.id !== id); if (x.wzoryLista.length < 2) { x.wzoryRozne = x.wzoryLista.length > 0 && false; if (x.wzoryLista[0]) x.naklad = x.wzoryLista[0].naklad || x.naklad; } }); setTab("info"); };
   const upW = (id, fn) => up((x) => { x.wzoryLista = x.wzoryLista.map((q) => (q.id === id ? fn({ ...q }) : q)); });
+  const v = walidujIlosci(z);
+  const wspolnaWszystkich = L.slice(1).every((w) => !w.wlasna);
 
   return html`<div class="panel__inner">
     <nav class="spec-tabs" role="tablist">
-      <button role="tab" aria-selected=${aktTab === "S"} onClick=${() => setTab("S")}>Specyfikacja zlecenia</button>
-      ${kasz && html`<button role="tab" aria-selected=${aktTab === "A"} onClick=${() => setTab("A")}>Awers</button>`}
-      ${kasz && html`<button role="tab" aria-selected=${aktTab === "B"} onClick=${() => setTab("B")}>Rewers</button>`}
-      ${Linny.map((w) => html`<button role="tab" class="is--wariant" aria-selected=${aktTab === `w:${w.id}`} onClick=${() => setTab(`w:${w.id}`)}>${w.nazwa || "Wariant"} <small>${w.naklad || 0}</small></button>`)}
+      <button role="tab" aria-selected=${aktTab === "info"} onClick=${() => setTab("info")}>Informacje</button>
+      ${!warianty && dodany && html`<button role="tab" aria-selected=${aktTab === "spec"} onClick=${() => setTab("spec")}>Specyfikacja</button>`}
+      ${L.map((w, i) => html`<button role="tab" class="is--wariant" aria-selected=${aktTab === `w:${w.id}`} onClick=${() => setTab(`w:${w.id}`)}
+        onContextMenu=${(e) => { e.preventDefault(); setMenu({ id: w.id, x: e.clientX, y: e.clientY }); }} title="Prawy przycisk: powiel / usuń">
+        ${w.nazwa || `Wariant ${i + 1}`} <small>${w.naklad || 0}</small>${w.wlasna ? html`<i title="własna specyfikacja">●</i>` : ""}</button>`)}
+      ${!warianty && !dodany && html`<button class="is--dodaj" onClick=${() => { up((x) => { x.produktDodany = true; }); setTab("spec"); }}>+ Dodaj produkt</button>`}
+      ${(warianty || dodany) && html`<button class="is--dodaj" onClick=${dodajWariant} title="Wariant: wspólny rdzeń, własna ilość">+ Wariant</button>`}
     </nav>
+    ${menu && html`<div class="ctx" style=${`left:${menu.x}px;top:${menu.y}px`} role="menu" onClick=${(e) => e.stopPropagation()}>
+      <button role="menuitem" onClick=${() => { powiel(menu.id); setMenu(null); }}>Powiel wariant</button>
+      ${L.length > 1 && html`<button role="menuitem" class="is--warn" onClick=${() => { usunW(menu.id); setMenu(null); }}>Usuń wariant</button>`}
+    </div>`}
     ${v.warianty && !v.ok && !v.potwierdzone && html`<${IlosciWariantow} z=${z} up=${up} />`}
 
-    ${aktTab === "S" && html`
+    ${aktTab === "info" && html`
       <${Podblok} tytul="Zlecenie">
         <div class="grid2">
           <${Txt} label="Nazwa wyceny" value=${z.nazwa} placeholder="np. Wizytówki z HS" onChange=${(x_) => up((x) => { x.nazwa = x_; })} />
@@ -570,7 +690,6 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
         </div>
         <${Txt} label="Materiały (link do Dysku)" value=${z.materialy || ""} placeholder="https://drive.google.com/…" onChange=${(x_) => up((x) => { x.materialy = x_; })} />
       </${Podblok}>
-
       <${Podblok} tytul="Produkt">
         <${Txt} label="Produkt" value=${z.produkt} placeholder="np. Wizytówki" list="kk-produkty" onChange=${(x_) => up((x) => { x.produkt = x_; })} />
         <datalist id="kk-produkty">${PRODUKTY.map((p) => html`<option value=${p} />`)}</datalist>
@@ -586,19 +705,17 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
             <${Seg} value=${warianty ? "tak" : "nie"} options=${[["nie", "Nie"], ["tak", "Tak — różne ilości"]]} onChange=${(x_) => ustawWarianty(x_ === "tak")} /></div>
         </div>
         ${warianty && html`<div class="warianty-lista">
-          <div class="warianty-lista__head"><span>Wariant</span><span>Ilość</span><span title="Inna technologia niż wspólna">Inna techn.</span><span></span></div>
+          <div class="warianty-lista__head"><span>Wariant</span><span>Ilość</span><span>Specyfikacja</span><span></span></div>
           ${L.map((w, i) => html`<div class="warianty-lista__wiersz">
             <input type="text" value=${w.nazwa} placeholder=${`Wariant ${i + 1}`} aria-label="Nazwa wariantu" onInput=${(e) => upW(w.id, (q) => ({ ...q, nazwa: e.target.value }))} />
             <${Num} value=${w.naklad} onChange=${(x_) => upW(w.id, (q) => ({ ...q, naklad: Math.round(x_) }))} unit="szt." />
-            <input type="checkbox" checked=${!!w.inny} title="Inny niż wszystkie — własne technologie, własne formatki"
-              onChange=${(e) => { const on = e.target.checked; up((x) => { x.wzoryLista = x.wzoryLista.map((q) => (q.id === w.id ? { ...q, inny: on } : q)); if (!on) x.sciezka = sciezkaZ(x).filter((k) => k.wariant !== w.id); }); if (on) setTab(`w:${w.id}`); }} />
-            ${L.length > 2 ? html`<button class="link" title="Usuń wariant" onClick=${() => up((x) => { x.wzoryLista = x.wzoryLista.filter((q) => q.id !== w.id); x.sciezka = sciezkaZ(x).filter((k) => k.wariant !== w.id); })}>✕</button>` : html`<span></span>`}
+            <button class="link" onClick=${() => setTab(`w:${w.id}`)}>${i === 0 ? "wspólna" : w.wlasna ? "własna" : "wspólna"}</button>
+            <span></span>
           </div>`)}
           <div class="warianty-lista__dol">
-            <button class="link" onClick=${() => up((x) => { x.wzoryLista = [...x.wzoryLista, { id: nowyIdWariantu(), nazwa: `Wariant ${x.wzoryLista.length + 1}`, naklad: 0 }]; })}>+ Dodaj wariant</button>
+            <button class="link" onClick=${dodajWariant}>+ Dodaj wariant</button>
             <span class=${v.ok ? "" : "is--warn"}>Razem ${v.suma} / ${z.naklad} szt.</span>
           </div>
-          <p class="f__hint">Wariant z „inną technologią” dostaje własną zakładkę na górze — tam dodasz jego technologie.</p>
         </div>`}
         <${Wiecej} id="produkt" label="Spady, włókno, wzory">
           <div class="grid2">
@@ -609,98 +726,44 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
             options=${[["dlugi", "Wzdłuż dłuższego"], ["krotki", "Wzdłuż krótszego"], ["dowolne", "Dowolnie"]]} />
         </${Wiecej}>
       </${Podblok}>
-
-      <${Podblok} tytul="Format druku">
-        ${F.tryb === "wybrana" ? html`<div class="grid2">
-          <${Sel} label="Format" value=${F.format} options=${FORMATKI.map(([a, l]) => [a, l])} onChange=${(x_) => { const f = FORMATKI.find((q) => q[0] === x_); setF(x_ === "inna" ? { format: x_ } : { format: x_, w: f[2], h: f[3] }); }} />
-          <${Sel} label="Włókno" value=${F.wlokno} options=${[["dlugie", "Długie (LG)"], ["krotkie", "Krótkie (SG)"]]} onChange=${(x_) => setF({ wlokno: x_ })} />
-        </div>
-        ${F.format === "inna" && html`<div class="grid2">
-          <${Num} label="Bok A" unit="mm" value=${F.w} onChange=${(x_) => setF({ w: x_ })} />
-          <${Num} label="Bok B" unit="mm" value=${F.h} onChange=${(x_) => setF({ h: x_ })} /></div>`}` : html`<p class="f__hint">Format i włókno dobiera kalkulator (najtańszy układ).</p>`}
-        <${PodsumowanieKonfiguracji} z=${z} M=${M} C=${C} />
-        <${Wiecej} id="druk" label="Dobór automatyczny, margines, siatka">
-          <${Seg} value=${F.tryb} options=${[["wybrana", "Wskazuję format"], ["auto", "Dobierz za mnie"]]} onChange=${(x_) => setF({ tryb: x_ })} />
-          <div class="grid2">
-            <${Num} label="Margines" unit="mm" value=${z.margines} onChange=${(x_) => up((x) => { x.margines = x_; })} />
-            ${!T.cyfra?.on && (T.sito?.on || T.tloczenie?.on || T.letterpress?.on) && html`<${Sel} label="Montaż na formatce" value=${String(z.montaz || 0)} onChange=${(x_) => up((x) => { x.montaz = +x_; })}
-              options=${[["0", "Dobierz (1–4)"], ["1", "Jedynki"], ["2", "Dwójki"], ["3", "Trójki"], ["4", "Czwórki"]]} />`}
-          </div>
-          ${F.tryb === "wybrana" && html`
-            <${Check} label="Ustaw siatkę ręcznie" checked=${F.siatka} onChange=${(x_) => setF({ siatka: x_ })} />
-            ${F.siatka && html`<div class="grid3">
-              <${Num} label="W poziomie" value=${F.nx} hint="0 = najwięcej" onChange=${(x_) => setF({ nx: Math.round(x_) })} />
-              <${Num} label="W pionie" value=${F.ny} hint="0 = najwięcej" onChange=${(x_) => setF({ ny: Math.round(x_) })} />
-              <${Sel} label="Jednostka" value=${String(F.urot)} options=${[["auto", "Wg włókna"], ["false", "Prosto"], ["true", "Obrócona"]]} onChange=${(x_) => setF({ urot: x_ === "auto" ? "auto" : x_ === "true" })} />
-            </div>`}`}
-          ${T.cyfra?.on && ciezki && F.wlokno === "dlugie" && html`<p class="f__hint">Przy ${z.papier.gram} g producenci PX300 zalecają włókno krótkie — decyzja operatora.</p>`}
-        </${Wiecej}>
-      </${Podblok}>
-
-      ${kasz ? html`
-        <div class="podblok podblok--info">
-          <p><b>Papier i technologie stron są w zakładkach Awers i Rewers.</b> Tu zostają technologie całej kanapki (kaszerowanie, sztancowanie, cięcie…).</p>
-          <div class="actions"><button class="btn" onClick=${() => setTab("A")}>Awers →</button><button class="btn" onClick=${() => setTab("B")}>Rewers →</button></div>
-        </div>
-        <${Podblok} tytul="Technologie całej kanapki">
-          <${KrokiLista} z=${z} up=${up} M=${M} C=${C}
-            filtr=${(k) => !k.wariant && !TYPY[k.typ]?.strona}
-            nowy=${() => ({})}
-            typy=${typyWszystkie.filter((t) => !TYPY[t].strona)} pusto="Dodaj np. cięcie na użytki." />
-        </${Podblok}>`
-      : html`
-        <${PapierSekcja} z=${z} up=${up} db=${db} C=${C} M=${M} edytujWKartotece=${edytujWKartotece} />
-        <${Podblok} tytul=${warianty ? "Technologie wspólne" : "Technologie"}>
-          <${KrokiLista} z=${z} up=${up} M=${M} C=${C}
-            filtr=${(k) => !k.wariant}
-            nowy=${() => ({})}
-            typy=${typyWszystkie} pusto="Brak technologii — dodaj pierwszą." />
-        </${Podblok}>`}
-
-      ${(kasz || S.some((k) => k.wariant)) && S.length > 0 && html`<${Wiecej} id="sciezka" label=${`Cała ścieżka produkcji (${S.length} ${S.length === 1 ? "krok" : S.length < 5 ? "kroki" : "kroków"})`}>
-        <ol class="sciezka">${S.map((k, i) => html`<li class=${sortS.klasa(k.id)} style=${`--k:${kolorTechnologii(k.typ)}`} ...${sortS.uchwyt(k.id)} ...${sortS.cel(k.id)}>
-          <span class="uchwyt" aria-hidden="true">⠿</span><span class="krok__nr">${i + 1}</span><span class="krok__kolor"></span>
-          <span class="link" role="button" tabIndex="0" onClick=${() => setTab(k.wariant ? `w:${k.wariant}` : kasz && k.strona === "B" ? "B" : kasz && TYPY[k.typ]?.strona ? "A" : "S")}>${nazwaKroku(k)}</span>
-          <small>${opisZakresu(k, kasz, z)}</small>
-        </li>`)}</ol>
-        <p class="f__hint">Kolejność produkcji wszystkich stron i wariantów — przeciągnij krok w górę lub w dół.</p>
-      </${Wiecej}>`}
-
       <${Wiecej} id="uwagi" label=${`Uwagi i wysyłka${[z.uwagiKlient?.trim() && " · dla klienta", z.uwagiProdukcja?.trim() && " · dla produkcji", z.wysylka && " · wysyłka"].filter(Boolean).join("")}`}>
         <${Area} label="Uwagi dla klienta" value=${z.uwagiKlient} onChange=${(x_) => up((x) => { x.uwagiKlient = x_; })} placeholder="np. termin realizacji 7 dni roboczych" />
         <${Area} label="Uwagi dla produkcji" value=${z.uwagiProdukcja} onChange=${(x_) => up((x) => { x.uwagiProdukcja = x_; })} placeholder="np. folia złota" />
         <${Check} label="Wysyłka" checked=${z.wysylka} onChange=${(x_) => up((x) => { x.wysylka = x_; })} />
-      </${Wiecej}>`}
+      </${Wiecej}>
+      <div class="actions">${!warianty && !dodany
+        ? html`<button class="btn is--primary" onClick=${() => { up((x) => { x.produktDodany = true; }); setTab("spec"); }}>+ Dodaj produkt — papier, format druku, technologie</button>`
+        : html`<button class="btn" onClick=${() => setTab(warianty && L[0] ? `w:${L[0].id}` : "spec")}>Specyfikacja →</button>`}</div>`}
 
-    ${aktTab === "A" && html`
-      <${PapierSekcja} z=${z} up=${up} db=${db} C=${C} M=${M} edytujWKartotece=${edytujWKartotece} />
-      <${Podblok} tytul="Technologie — awers">
-        <${KrokiLista} z=${z} up=${up} M=${M} C=${C}
-          filtr=${(k) => !k.wariant && TYPY[k.typ]?.strona && k.strona !== "B"}
-          nowy=${() => ({ strona: "A" })}
-          typy=${typyWszystkie.filter((t) => TYPY[t].strona)} pusto="Awers bez zadruku i uszlachetnień. Dodaj np. druk cyfrowy." />
-      </${Podblok}>`}
-
-    ${aktTab === "B" && html`
-      <${Papier2Sekcja} z=${z} up=${up} db=${db} C=${C} edytujWKartotece=${edytujWKartotece} />
-      <${Podblok} tytul="Technologie — rewers">
-        <${KrokiLista} z=${z} up=${up} M=${M} C=${C}
-          filtr=${(k) => !k.wariant && (k.strona === "B" || k.strona === "AB")}
-          nowy=${() => ({ strona: "B" })}
-          typy=${typyWszystkie.filter((t) => TYPY[t].strona)} pusto="Rewers bez zadruku i uszlachetnień." />
-      </${Podblok}>`}
+    ${aktTab === "spec" && html`<${SpecEdytor} zs=${z} ups=${up} M=${M} C=${C} db=${db} edytujWKartotece=${edytujWKartotece} strona=${strona} setStrona=${setStrona} />`}
 
     ${aktTab.startsWith("w:") && (() => {
-      const id = aktTab.slice(2), w = L.find((q) => q.id === id);
+      const id = aktTab.slice(2), i = L.findIndex((q) => q.id === id), w = L[i];
       if (!w) return null;
+      const pierwszy = i === 0;
       return html`
-        <${Podblok} tytul=${`${w.nazwa || "Wariant"} — ${w.naklad || 0} szt.`} opis="inna technologia niż wspólna">
-          <p class="f__hint">Wariant idzie na własne formatki. Wspólne technologie dostaje jak pozostałe, a te poniżej — dodatkowo, liczone od jego ilości. Nazwę i ilość zmieniasz w specyfikacji zlecenia.</p>
-          <${KrokiLista} z=${z} up=${up} M=${M} C=${C}
-            filtr=${(k) => k.wariant === id}
-            nowy=${(typ) => ({ wariant: id, strona: kasz && TYPY[typ].strona ? "A" : null })}
-            typy=${typyWszystkie.filter((t) => t !== "ciecie")} pusto="Dodaj technologię, którą ma tylko ten wariant (np. złocenie)." />
-        </${Podblok}>`;
+        <div class="wariant-naglowek">
+          <div class="grid2">
+            <${Txt} label="Nazwa wariantu" value=${w.nazwa} placeholder=${`Wariant ${i + 1}`} onChange=${(x_) => upW(id, (q) => ({ ...q, nazwa: x_ }))} />
+            <${Num} label="Ilość" unit="szt." value=${w.naklad} onChange=${(x_) => upW(id, (q) => ({ ...q, naklad: Math.round(x_) }))} hint=${`razem ${v.suma} / ${z.naklad} szt.`} />
+          </div>
+          <div class="wariant-naglowek__akcje">
+            ${pierwszy ? html`<${Check} label="Specyfikacja wspólna dla wszystkich wariantów" checked=${wspolnaWszystkich} onChange=${(on) => up((x) => { Object.assign(x, ustawWspolna(x, on)); })} />`
+              : w.wlasna ? html`<span class="note">Własna specyfikacja tego wariantu.</span>`
+              : html`<span class="note">Korzysta ze specyfikacji wspólnej (${L[0].nazwa || "Wariant 1"}).</span>`}
+            <span class="wariant-naglowek__btns">
+              <button class="link" onClick=${() => powiel(id)}>Powiel</button>
+              ${L.length > 1 && html`<button class=${`link${pytaj === "usun" ? " is--warn" : ""}`} onClick=${dwaKlik("usun", () => usunW(id))}>${pytaj === "usun" ? "Kliknij ponownie" : "Usuń"}</button>`}
+            </span>
+          </div>
+        </div>
+        ${pierwszy ? html`<${SpecEdytor} zs=${z} ups=${up} M=${M} C=${C} db=${db} edytujWKartotece=${edytujWKartotece} strona=${strona} setStrona=${setStrona} />`
+          : w.wlasna ? html`
+            <${SpecEdytor} zs=${zWariantuSpec(z, w)} ups=${upWariantu(up, id)} M=${M} C=${C} db=${db} edytujWKartotece=${edytujWKartotece} strona=${strona} setStrona=${setStrona} />
+            <button class=${`link${pytaj === "wspolna" ? " is--warn" : ""}`} style="justify-self:start" onClick=${dwaKlik("wspolna", () => up((x) => { Object.assign(x, ustawWlasna(x, id, false)); }))}>${pytaj === "wspolna" ? "Kliknij ponownie — własna specyfikacja zostanie usunięta" : "Wróć do specyfikacji wspólnej"}</button>`
+          : html`<div class="podblok podblok--info"><p>Ten wariant drukuje się tak jak wspólna specyfikacja — różni się projektem i ilością. Na cyfrze warianty mieszamy na formatce.</p>
+            <div class="actions"><button class="btn" onClick=${() => up((x) => { Object.assign(x, ustawWlasna(x, id, true)); })}>Własna specyfikacja dla tego wariantu</button>
+            <button class="link" onClick=${() => setTab(`w:${L[0].id}`)}>Pokaż wspólną →</button></div></div>`}`;
     })()}
   </div>`;
 }
@@ -910,7 +973,17 @@ function policzWariant(z, M, C, sel = null) {
   return { plan, wyb, cmp, s };
 }
 
-function Podglad({ z, up, M, C, mag, onCena }) {
+// Podgląd dla wyceny z wariantami: grupa otwartej zakładki + pozostałe grupy (łączna cena, papier ze wszystkich)
+function PodgladGrup({ z, up, tab, M, C, mag, onCena }) {
+  const grupy = useMemo(() => grupyProdukcji(z), [z]);
+  const akt = tab.startsWith("w:") ? grupaWariantu(z, tab.slice(2)) : grupy.find((g) => g.id === "wspolna") || grupy[0];
+  const inne = useMemo(() => grupy.filter((g) => g.id !== akt.id).map((g) => { try { const r = policzWariant(g.z, M, C); return r.s ? { grupa: g, s: r.s } : null; } catch { return null; } }).filter(Boolean), [grupy, akt.id, M, C]);
+  if (z.produktDodany === false && !z.wzoryRozne) return html`<div class="preview"><div class="preview__scroll"><p class="empty">Uzupełnij informacje wstępne i kliknij „+ Dodaj produkt” — tu pojawi się impozycja i wycena.</p></div></div>`;
+  const upG = akt.id === "wspolna" ? up : upWariantu(up, akt.id);
+  return html`<${Podglad} z=${akt.z} up=${upG} zPelne=${z} upPelne=${up} grupa=${akt} inne=${inne} M=${M} C=${C} mag=${mag} onCena=${onCena} />`;
+}
+
+function Podglad({ z, up, M, C, mag, onCena, zPelne = z, upPelne = up, grupa = null, inne = [] }) {
   const plan = useMemo(() => planuj(z, M), [z, M]);
   const F = z.formatka;
   const wyb = useMemo(() => (F.tryb === "wybrana" ? wariantFormatki(z, M, plan, { ...F, nx: F.siatka ? F.nx : 0, ny: F.siatka ? F.ny : 0, urot: F.siatka ? F.urot : "auto" }) : null), [z, M, plan]);
@@ -920,7 +993,9 @@ function Podglad({ z, up, M, C, mag, onCena }) {
   useEffect(() => setSel(null), [F.tryb, F.w, F.h, F.wlokno]);
   const s = cmp.lista.find((x) => x.id === sel) || cmp.wybrana || cmp.best;
   // Cena trafia do listy wycen roboczych (ostatnio policzona, bez przeliczania listy)
-  useEffect(() => { onCena?.(s ? Math.round(s.wycena.netto * 100) / 100 : null); }, [s?.wycena.netto]);
+  const razem = s && inne.length ? polaczWyceny([{ grupa: grupa || { id: "wspolna", nazwa: "", z }, wycena: s.wycena }, ...inne.map((r) => ({ grupa: r.grupa, wycena: r.s.wycena }))], C) : null;
+  const nettoRazem = razem ? razem.netto : s?.wycena.netto;
+  useEffect(() => { onCena?.(s ? Math.round(nettoRazem * 100) / 100 : null); }, [nettoRazem]);
   // „Przyjmij”: sugestia kalkulatora staje się wskazaną formatką (wymiar + włókno)
   const przyjmij = (x) => { up((n) => { const fm = FORMATKI.find((f) => (f[2] === x.formatka.w && f[3] === x.formatka.h) || (f[2] === x.formatka.h && f[3] === x.formatka.w)); n.formatka = { ...n.formatka, tryb: "wybrana", format: fm ? fm[0] : "inna", w: x.formatka.w, h: x.formatka.h, wlokno: wloknoFormatki(plan, x), siatka: false, nx: 0, ny: 0, urot: "auto" }; }); setSel(null); };
   const wyr = wyroznione(cmp);
@@ -967,12 +1042,18 @@ function Podglad({ z, up, M, C, mag, onCena }) {
             <div class="stat"><span>Szt. brutto</span><b>${zl(w.sztBrutto)}</b></div>
           </div>
           ${z.wysylka && html`<p class="note" style="margin-top:10px">+ wysyłka ${zl(w.wysylka)} netto (${zl(w.wysylka * (1 + C.vat))} brutto)</p>`}
+          ${razem && html`<div class="razem">
+            <div class="razem__head"><b>Razem — wszystkie warianty</b><span>${grupa?.nazwa && grupa.id !== "wspolna" ? `powyżej: ${grupa.nazwa}` : "powyżej: specyfikacja wspólna"}</span></div>
+            ${[{ n: grupa?.id === "wspolna" || !grupa ? "Specyfikacja wspólna" : grupa.nazwa, v: w.netto }, ...inne.map((r) => ({ n: r.grupa.id === "wspolna" ? "Specyfikacja wspólna" : r.grupa.nazwa, v: r.s.wycena.netto }))].map((r) => html`<div class="price__row"><span>${r.n}</span><b>${zl(r.v)}</b></div>`)}
+            <div class="price__sum"><div class="stat is--main"><span>Netto razem</span><b>${zl(razem.netto)}</b></div><div class="stat"><span>Brutto</span><b>${zl(razem.brutto)}</b></div><div class="stat"><span>Szt. netto</span><b>${zl(razem.sztNetto)}</b></div></div>
+            <p class="note">Opłata „Wycena” liczona raz na całość.</p>
+          </div>`}
         </div>
       </${KartaZw}>
 
-      <${TekstWyceny} z=${z} up=${up} s=${s} />
+      <${TekstWyceny} z=${zPelne} up=${upPelne} s=${razem ? { ...s, wycena: razem } : s} />
 
-      <${PapierMagazyn} z=${z} s=${s} mag=${mag} M=${M} C=${C} />
+      <${PapierMagazyn} z=${z} s=${s} mag=${mag} M=${M} C=${C} zPelne=${zPelne} inne=${inne} razem=${razem} />
 
       <${KartaZw} id="karta" title="Karta cięcia" sub="dla introligatorni" domyslnie=${false}>
         <div class="card__body"><${Karta} z=${z} plan=${plan} s=${s} M=${M} /></div>
@@ -1021,27 +1102,33 @@ function TekstWyceny({ z, up, s }) {
 }
 
 // ===== Papier i magazyn w wycenie: ile mamy, ile domówić, utworzenie zlecenia =====
-function PapierMagazyn({ z, s, mag, M, C }) {
+function PapierMagazyn({ z, s, mag, M, C, zPelne = z, inne = [], razem = null }) {
   const { db, setDb, otworzZlecenie, wyc, wariantId, akceptuj } = mag;
   const wariant = wyc?.warianty.find((v) => v.id === wariantId);
   const kasz = !!mapaTech(z).kaszerowanie?.on;
-  const poz = [["papier", z.papier], ...(kasz ? [["papier2", z.papier2]] : [])].map(([k, p]) => {
-    const wKartotece = p.id && db.papiery.find((q) => q.id === p.id);
-    const potrzeba = k === "papier2" ? s.papier2?.arkuszy ?? s.arkuszy : s.arkuszy;
-    const A = k === "papier2" && s.papier2 && !s.papier2.jakPapier1 ? s.papier2.arkusz : { w: z.arkusz.a, h: z.arkusz.b };
-    return { k, p, wKartotece, potrzeba, format: `${A.w} × ${A.h}`, s: wKartotece ? sprawdz(db, p.id, potrzeba) : null };
+  // Papier ze wszystkich grup produkcji (wspólna + warianty z własną specyfikacją); ten sam papier z kartoteki — sumujemy
+  const surowe = [{ z, s }, ...inne.map((r) => ({ z: r.grupa.z, s: r.s }))].flatMap(({ z: g, s: sg }) => {
+    const kg = !!mapaTech(g).kaszerowanie?.on;
+    return [["papier", g.papier], ...(kg ? [["papier2", g.papier2]] : [])].map(([k, p]) => {
+      const potrzeba = k === "papier2" ? sg.papier2?.arkuszy ?? sg.arkuszy : sg.arkuszy;
+      const A = k === "papier2" && sg.papier2 && !sg.papier2.jakPapier1 ? sg.papier2.arkusz : { w: g.arkusz.a, h: g.arkusz.b };
+      return { k, p, potrzeba, format: `${A.w} × ${A.h}` };
+    });
   });
+  const poz = [];
+  for (const x of surowe) { const jest = x.p.id && poz.find((q) => q.p.id === x.p.id && q.format === x.format); if (jest) jest.potrzeba += x.potrzeba; else poz.push({ ...x }); }
+  for (const x of poz) { x.wKartotece = x.p.id && db.papiery.find((q) => q.id === x.p.id); x.s = x.wKartotece ? sprawdz(db, x.p.id, x.potrzeba) : null; }
   const [pytaj, setPytaj] = useState(false);
   const utworz = () => {
     if (!pytaj) { setPytaj(true); setTimeout(() => setPytaj(false), 4000); return; }
     const r = utworzZlecenie(db, {
-      nazwa: z.nazwa, klient: z.klient, produkt: z.produkt, opiekun: z.opiekun,
-      tekst: z.tekstReczny ?? tekstZWyceny(z, s), uwagiKlient: z.uwagiKlient, uwagiProdukcja: z.uwagiProdukcja,
+      nazwa: zPelne.nazwa, klient: zPelne.klient, produkt: zPelne.produkt, opiekun: zPelne.opiekun,
+      tekst: zPelne.tekstReczny ?? tekstZWyceny(zPelne, razem ? { ...s, wycena: razem } : s), uwagiKlient: z.uwagiKlient, uwagiProdukcja: z.uwagiProdukcja,
       etapy: etapyProdukcji(z, s), kto: KONTO?.login || "", materialy: z.materialy || "", termin: z.termin || "",
       zrodlo: wyc ? { wycenaId: wyc.id, numer: wyc.numer, wariant: wariant?.nazwa || "", wariantow: wyc.warianty.length } : null,
-      snapshot: { z: JSON.parse(JSON.stringify(z)), M: JSON.parse(JSON.stringify(M)), C: JSON.parse(JSON.stringify(C)), wariant: s.id },
+      snapshot: { z: JSON.parse(JSON.stringify(zPelne)), M: JSON.parse(JSON.stringify(M)), C: JSON.parse(JSON.stringify(C)), wariant: s.id },
       pozycje: poz.filter((x) => x.wKartotece).map((x) => ({ papierId: x.p.id, potrzeba: x.potrzeba })),
-      wycena: { netto: s.wycena.netto, brutto: s.wycena.brutto, naklad: z.naklad, uzytek: z.uzytek, formatka: { w: s.formatka.w, h: s.formatka.h, uzytkow: s.formatka.uzytkow }, arkuszy: s.arkuszy, formatek: s.formatek.zArkuszy },
+      wycena: { netto: (razem || s.wycena).netto, brutto: (razem || s.wycena).brutto, naklad: zPelne.naklad, uzytek: z.uzytek, formatka: { w: s.formatka.w, h: s.formatka.h, uzytkow: s.formatka.uzytkow }, arkuszy: s.arkuszy, formatek: s.formatek.zArkuszy },
     });
     setDb(r.db); setPytaj(false); akceptuj?.(r.id, r.numer); otworzZlecenie(r.id);
   };
@@ -1903,7 +1990,7 @@ function App({ konto, onWyloguj }) {
   // Wyceny robocze: baza wycen z wariantami + otwarta para (wycena, wariant). Formularz edytuje otwarty wariant.
   // Pierwsze uruchomienie: dotychczasowa wycena z tej przeglądarki (kk.zlecenie) staje się wyceną roboczą W-001.
   // Nowa wycena zaczyna się bez żadnej technologii (Radek, 17.12.2026) — ścieżkę układa obsługa
-  const nowyFormularz = () => { const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; n.sciezka = []; return n; };
+  const nowyFormularz = () => { const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; n.sciezka = []; n.produktDodany = false; return n; };
   const [W, setWRaw] = useState(() => {
     let b = nazwyOpcji(store.get("kk.wyceny", null)), a = store.get("kk.wycenaAkt", null);
     if (!b) {
@@ -1926,7 +2013,9 @@ function App({ konto, onWyloguj }) {
   const zWariantu = (b, a) => { const z = merge(zlecenieDomyslne(), b.wyceny.find((w) => w.id === a.wycenaId)?.warianty.find((v) => v.id === a.wariantId)?.z); if (!Array.isArray(z.sciezka)) z.sciezka = sciezkaZ(z); return z; };
   const [z, setZ] = useState(() => zWariantu(W.b, W.a));
   // Otwarcie wariantu w edytorze (z listy, z paska wariantów, po dodaniu / usunięciu)
-  const otworzWariant = (b, a, widok = "wycena") => { setW(() => ({ b, a })); setZ(zWariantu(b, a)); if (widok) setView(widok); };
+  const otworzWariant = (b, a, widok = "wycena") => { setW(() => ({ b, a })); setZ(zWariantu(b, a)); setTabW("info"); if (widok) setView(widok); };
+  // Zakładka formularza (Informacje / Specyfikacja / wariant) — podgląd pokazuje grupę produkcji otwartej zakładki
+  const [tabW, setTabW] = useState("info");
   const [selWyc, setSelWyc] = useState(null);
   const [wycF, setWycF] = useState({ status: "robocza", opiekun: "", szukaj: "" });
   const akcjeWariantow = {
@@ -2045,7 +2134,7 @@ function App({ konto, onWyloguj }) {
     </nav>
     <main class="panel">
       ${view === "wyceny" && html`<${WycenyPanel} wyceny=${W.b.wyceny} sel=${selWyc} setSel=${setSelWyc} f=${wycF} setF=${setWycF} opiekunowie=${opiekunowie} akt=${W.a.wycenaId} />`}
-      ${view === "wycena" && html`<${Zlecenie} wyc=${wycAkt} wariantId=${W.a.wariantId} akcje=${akcjeWariantow} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
+      ${view === "wycena" && html`<${Zlecenie} tab=${tabW} setTab=${setTabW} z=${z} up=${up} M=${M} C=${C} db=${db} opiekunowie=${opiekunowie} edytujWKartotece=${(id) => { setMagEdit(id); setMagSeg("magazyn"); setView("magazyn"); }} />`}
       ${view === "maszyny" && html`<${Maszyny} M=${M} setM=${setM} reset=${() => { setMRaw(clone(MASZYNY)); store.set("kk.maszyny", null); }} />`}
       ${view === "cenniki" && html`<${Cenniki} C=${C} setC=${setC} reset=${() => { setCRaw(clone(CENNIK)); store.set("kk.cennik", null); }} />`}
       ${view === "kalendarz" && html`<${KalendarzPanel} db=${db} otworzZlecenie=${otworzZlecenie} prog=${prog} setProg=${setProg} nieob=${nieob} setNieob=${setNieob} wyd=${wyd} setWyd=${setWyd} />`}
@@ -2058,7 +2147,7 @@ function App({ konto, onWyloguj }) {
       : view === "wyceny" ? html`<${WycenaPodglad} wyc=${W.b.wyceny.find((w) => w.id === selWyc)} M=${M} C=${C} akcje=${akcjeWycen} otworzZlecenie=${otworzZlecenie} />`
       : view === "zlecenia" ? html`<${ZleceniePodglad} db=${db} setDb=${setDb} id=${selZl} />`
       : view === "magazyn" ? html`<${MagazynPodglad} db=${db} setDb=${setDb} f=${magF} seg=${magSeg} otworzZlecenie=${otworzZlecenie} edytuj=${magEdit} setEdytuj=${setMagEdit} />`
-      : html`<${Podglad} z=${z} up=${up} M=${M} C=${C} onCena=${(netto) => setW((p) => { const b = zapiszCene(p.b, p.a.wycenaId, p.a.wariantId, netto); return b === p.b ? p : { ...p, b }; })}
+      : html`<${PodgladGrup} z=${z} up=${up} tab=${tabW} M=${M} C=${C} onCena=${(netto) => setW((p) => { const b = zapiszCene(p.b, p.a.wycenaId, p.a.wariantId, netto); return b === p.b ? p : { ...p, b }; })}
           mag=${{ db, setDb, otworzZlecenie, wyc: wycAkt, wariantId: W.a.wariantId,
             akceptuj: (zlecenieId, numer) => setW((p) => ({ ...p, b: zaakceptuj(p.b, p.a.wycenaId, p.a.wariantId, { zlecenieId, numer, kto: konto.login }) })) }} />`}
     ${view !== "kalendarz" && html`<${Alarmy} db=${db} prog=${prog} otworzZlecenie=${otworzZlecenie} />`}

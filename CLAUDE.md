@@ -85,12 +85,22 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   schowana, zamyka się po wyborze / kliknięciu obok / Esc; nazwa widoku w pasku). Opcje oferty — menu przy numerze wyceny
   w górnym pasku (`OpcjeMenu`: lista z cenami, nowa opcja = kopia, nazwa, usuń, porównaj), nie w formularzu. Podgląd: (rzut cięcia SVG, wycena, tekst, papier;
   układy cięcia i karta cięcia — zwijane karty `KartaZw`, domyślnie zwinięte, stan w `kk.karty`).
-- PRZEBIEG WYCENY (Radek 17.12.2026): „Nowa wycena” → zakładka SPECYFIKACJA ZLECENIA (zawsze pierwsza): Zlecenie (nazwa,
-  klient, opiekun, termin, materiały) · Produkt (nazwa produktu, format, nakład, pytania „Czy kaszerowany?”, „Czy ma
-  warianty?” + lista wariantów z ilością i „inna techn.”) · Format druku + podsumowanie · bez kaszerowania: Papier
-  i Technologie tutaj; z kaszerowaniem: papier i technologie stron w zakładkach AWERS / REWERS, tu technologie całej
-  kanapki (typy bez strony). Zakładki wariantów tylko dla wariantów z inną technologią. Włączenie wariantów = 2 warianty,
-  nakład na pół. Pasek zakładek przyklejony przy przewijaniu (sticky).
+- PRZEBIEG WYCENY (Radek 17.12.2026, wersja ostateczna): zakładka INFORMACJE (zawsze pierwsza, bez specyfikacji):
+  zlecenie (nazwa, klient, opiekun, termin, materiały — zawsze rozwinięte) · produkt (nazwa, format netto, nakład) · pytania
+  „Czy kaszerowany?” / „Czy ma warianty?” + lista wariantów z ilością · uwagi. Potem „+ Dodaj produkt” (`z.produktDodany`,
+  nowa wycena false, stare = true) → zakładka SPECYFIKACJA: format druku + podsumowanie, papier, technologie. Papier ZAWSZE
+  na kolejnych zakładkach, nigdy na pierwszej (różne formatki druku per wariant). Z kaszerowaniem w specyfikacji podzakładki
+  AWERS (papier 1 + kroki A/AB) · REWERS (papier 2 + kroki B/AB) · KASZEROWANIE = osobna technologia ze WSPÓLNĄ formatką
+  (użytki obu stron muszą przylegać po sklejeniu) + kroki całej kanapki + cała ścieżka (przeciąganie).
+  WARIANTY (`engine/warianty.js`): zakładka na wariant + „+ Wariant”. Wariant 1 niesie specyfikację wspólną (pola
+  `POLA_SPECYFIKACJI` na górze `z`) z checkboxem „Specyfikacja wspólna dla wszystkich wariantów”; kolejne DZIEDZICZĄ na żywo
+  (zmiana wspólnej zmienia je) albo mają WŁASNĄ (`w.wlasna`, `w.spec` = kopia pól specyfikacji, edycja przez `zWariantu`
+  + zapis `specyfikacjaZ`). „Powiel wariant” (prawy przycisk na zakładce albo „Powiel” w nagłówku) = niezależna kopia z
+  ilością 0. Liczenie: `grupyProdukcji(z)` — grupa wspólna (warianty dziedziczące, mieszane na cyfrze) + grupa na każdy
+  wariant z własną specyfikacją; podgląd pokazuje grupę otwartej zakładki, a niżej „Razem — wszystkie warianty”
+  (`polaczWyceny`, opłata „Wycena” raz). Papier do zlecenia z wszystkich grup (ten sam papier sumowany).
+  ROBOCZO: zlecenie z kilkoma grupami zapisuje pełny formularz, ale rzut / karta cięcia na produkcji pokazują grupę wspólną.
+  Wybór technologii (Radek 17.12): rozwijana lista alfabetyczna z wyszukiwarką (bez ogonków), kilka naraz („Dodaj (N)”).
 - UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”). Dane zlecenia (nazwa, klient, produkt, opiekun, termin, materiały) ZAWSZE rozwinięte (Radek 17.12). Na wierzchu też: format, nakład,
   kaszerowany / warianty, format druku + krótkie podsumowanie, papier (arkusz, włókno, gramatura, cena), technologie.
   Reszta pod „Więcej” (`Wiecej`, stan w `kk.wiecej`): spady/włókno/wzory, dobór
@@ -150,6 +160,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   Format druku w konfiguracji wstępnej z podsumowaniem i podglądem impozycji. Alternatywy dla klienta = „opcje oferty”.
 
 ## Otwarte (do decyzji Radka / Kolorów)
+- Warianty z własną specyfikacją (17.12): na produkcji rzut i karta cięcia tylko dla grupy wspólnej — do rozbudowy
+  (osobna karta na grupę). Nadpisanie tylko jednej strony (np. wspólny awers, własny rewers) — później.
 - Własne formatki technologii (17.12): sito / letterpress / sztanca liczone od liczby bloków (⌈wydrukowane / uż. w bloku⌉) —
   ok? Stosy przy cięciu bloków liczone z liczby sztuk na poziomie (ROBOCZO). Wariant „inny” zawsze na własnych formatkach.
   Wyłączenie kaszerowania usuwa kroki rewersu — czy pytać przed usunięciem?

@@ -528,3 +528,25 @@ input[type=date].mini { width: auto; }
 .warianty-lista__wiersz input[type="text"] { border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 7px 9px; font: inherit; }
 .warianty-lista__wiersz input[type="text"]:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
 .warianty-lista__wiersz .f__label:empty { display: none; }
+
+/* Wybór technologii: lista rozwijana, alfabetycznie, wyszukiwanie, wiele naraz */
+.dodaj-tech__szukaj { width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 7px 9px; font: inherit; }
+.dodaj-tech__szukaj:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
+.dodaj-tech .dodaj-tech__lista { display: grid; gap: 0; max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); }
+.dodaj-tech__opcja { display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; border-bottom: 1px solid var(--soft); }
+.dodaj-tech__opcja:hover { background: var(--soft); }
+.dodaj-tech__dol { display: flex; align-items: center; gap: 12px; }
+/* Warianty: menu kontekstowe, nagłówek wariantu, podzakładki stron */
+.ctx { position: fixed; z-index: 60; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; box-shadow: 0 8px 24px rgba(0,0,0,.1); padding: 4px; display: grid; min-width: 170px; }
+.ctx button { background: none; border: 0; text-align: left; padding: 7px 10px; font: inherit; cursor: pointer; border-radius: 2px; }
+.ctx button:hover { background: var(--soft); }
+.ctx button.is--warn { color: #c0392b; }
+.wariant-naglowek { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); }
+.wariant-naglowek__akcje { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wariant-naglowek__btns { display: flex; gap: 12px; }
+.strony { display: flex; gap: 2px; background: var(--soft); padding: 3px; border-radius: 2px; }
+.strony button { flex: 1; background: none; border: 0; padding: 7px 10px; font: inherit; cursor: pointer; border-radius: 2px; color: var(--muted); }
+.strony button[aria-selected="true"] { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.razem { display: grid; gap: 6px; margin-top: 16px; padding-top: 14px; border-top: 2px solid var(--fg); }
+.razem__head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.razem__head span { font-size: 12px; color: var(--muted); }
