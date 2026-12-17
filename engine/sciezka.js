@@ -10,7 +10,9 @@
 // strona — przy kaszerowaniu: A = awers (papier 1), B = rewers (papier 2); bez kaszerowania null.
 // wariant — krok tylko dla wariantu „innego niż wszystkie” (np. złocenie tylko w wariancie 2), liczony od jego ilości.
 // blok — „własna formatka” technologii: nx × ny jednostek niższego poziomu (użytków albo bloków kolejnej technologii),
-//   orientacja poziom / pion, rozcinka wokół bloku. Bloki zagnieżdżają się w kolejności ścieżki: wcześniejszy krok tnie
+//   orientacja poziom / pion i DWA odstępy (Radek 17.12.2026): `wewn` — rozcinka w środku, między jednostkami formatki
+//   technologii (null = jak dotąd: spady użytku albo odstęp formatek głębszej technologii), `rozcinka` — między
+//   formatkami technologii na formatce nadrzędnej. Bloki zagnieżdżają się w kolejności ścieżki: wcześniejszy krok tnie
 //   formatkę na większe bloki, późniejszy na mniejsze — np. hot stamping na 2 użytki: blok 2 uż. jest dla formatki SRA3
 //   jednym „użytkiem”, a SRA3 jest cięta z B1.
 // Stare wyceny (z.technologie) zamieniamy na ścieżkę w kolejności domyślnej — liczą się tak samo jak przedtem.
@@ -50,7 +52,7 @@ export const kolorTechnologii = (typ) => {
   return typeof k === "number" ? KOLORY_TECHNOLOGII.paleta[k] : k === "ciecie" ? KOLORY_TECHNOLOGII.ciecie : KOLORY_TECHNOLOGII.inne;
 };
 export const nazwaKroku = (k) => TYPY[k.typ]?.nazwa || k.typ;
-export const BLOK_DOMYSLNY = { on: false, nx: 2, ny: 1, orient: "poziom", rozcinka: 6 };
+export const BLOK_DOMYSLNY = { on: false, nx: 2, ny: 1, orient: "poziom", rozcinka: 6, wewn: null };
 const kopia = (o) => JSON.parse(JSON.stringify(o));
 let licznikId = 0;
 const nowyId = (typ) => `${typ}-${Date.now().toString(36)}${(licznikId++).toString(36)}`;
@@ -119,9 +121,11 @@ export function bloki(z, rozcinkaUzytkow = Number.isFinite(z.rozcinka) ? z.rozci
     const dl = Math.max(unit.w, unit.h), kr = Math.min(unit.w, unit.h);
     const uw = b.orient === "pion" ? kr : dl, uh = b.orient === "pion" ? dl : kr;
     const obrot = Math.abs(unit.w - unit.h) > 0.01 && Math.abs(uw - unit.w) > 0.01;
-    const w = nx * uw + (nx - 1) * unit.gap, h = ny * uh + (ny - 1) * unit.gap;
+    // odstęp w środku: ustawiony w formatce technologii albo domyślny (spady użytku / odstęp formatek głębszej technologii)
+    const gw = Number.isFinite(b.wewn) ? b.wewn : unit.gap;
+    const w = nx * uw + (nx - 1) * gw, h = ny * uh + (ny - 1) * gw;
     const poz = { krok: k, nx, ny, uw, uh, obrot, w, h, n: unit.n * nx * ny, gap: Number.isFinite(b.rozcinka) ? b.rozcinka : BLOK_DOMYSLNY.rozcinka,
-      gapWewn: unit.gap, uzRot: unit.uzRot !== obrot, kolor: kolorTechnologii(k.typ), wewn: unit.krok ? unit : null };
+      gapWewn: gw, gapWewnDomyslny: unit.gap, uzRot: unit.uzRot !== obrot, kolor: kolorTechnologii(k.typ), wewn: unit.krok ? unit : null };
     poziomy.unshift(poz);
     unit = poz;
   }

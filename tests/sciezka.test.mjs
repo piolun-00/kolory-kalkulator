@@ -128,3 +128,15 @@ test("Nowa wycena bez technologii: pusta ścieżka liczy się (sam papier), bez 
   assert.deepEqual(w.pozycje.map((l) => l.id), ["papier", "wycena"]);
   assert.equal(tekstWyceny(z).includes("Druk: bez druku"), true);
 });
+
+test("Formatka technologii: dwie rozcinki — w środku (między użytkami) i między formatkami", () => {
+  const z = baza();
+  z.sciezka = sciezkaZ(z).map((k) => (k.typ === "tloczenie" ? { ...k, blok: { on: true, nx: 4, ny: 2, orient: "poziom", rozcinka: 10, wewn: 6 } } : k));
+  const B = bloki(z);
+  // 4 × 90 + 3 × 6 = 378; 2 × 50 + 1 × 6 = 106 (bez ustawienia wewn byłoby 369 × 103 przy spadach 3 mm)
+  assert.deepEqual([B.top.w, B.top.h, B.top.gap, B.top.gapWewn], [378, 106, 10, 6]);
+  const { s } = policz(z);
+  assert.equal(s.ciecia.bloki[0].linii, 2 * 3 + 2 * 1);   // przerwy z rozcinką: 2 cięcia na przerwę
+  z.sciezka[1].blok.wewn = null;
+  assert.deepEqual([bloki(z).top.w, bloki(z).top.h], [369, 103]);
+});

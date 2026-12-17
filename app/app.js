@@ -314,14 +314,16 @@ function BlokKroku({ z, k, set }) {
     <${Check} label="Własna formatka technologii" checked=${!!b.on} onChange=${(v) => pb({ on: v })}
       note="impozycja w impozycji" />
     ${b.on && html`
-      <div class="grid4">
+      <div class="grid2">
         <${Num} label="W poziomie" value=${b.nx} min=${1} onChange=${(v) => pb({ nx: Math.max(1, Math.round(v)) })} />
         <${Num} label="W pionie" value=${b.ny} min=${1} onChange=${(v) => pb({ ny: Math.max(1, Math.round(v)) })} />
-        <${Num} label="Rozcinka" unit="mm" value=${b.rozcinka} onChange=${(v) => pb({ rozcinka: v })} />
+        <${Num} label="Rozcinka w środku" unit="mm" value=${Number.isFinite(b.wewn) ? b.wewn : poz?.gapWewnDomyslny ?? z.rozcinka}
+          onChange=${(v) => pb({ wewn: v })} hint=${Number.isFinite(b.wewn) ? "między użytkami w formatce" : "między użytkami — domyślnie spady"} />
+        <${Num} label="Między formatkami" unit="mm" value=${b.rozcinka} onChange=${(v) => pb({ rozcinka: v })} hint="rozcinka na formatce druku" />
       </div>
       <${Seg} label="Położenie jednostek" value=${b.orient} options=${[["poziom", "Poziomo"], ["pion", "Pionowo"]]} onChange=${(v) => pb({ orient: v })} />
       ${poz && html`<p class="f__hint"><b>${mm(poz.w)} × ${mm(poz.h)} mm · ${poz.n} uż.</b> — ${poz.nx} × ${poz.ny} × ${jedn}. ${i === 0
-        ? "Na formatce druku liczy się jak jeden użytek; rozcinka to odstęp wokół niej, tniemy przez jej środek."
+        ? "Na formatce druku liczy się jak jeden użytek."
         : `Zagnieżdżona w formatce: ${TYPY[B.poziomy[i - 1].krok.typ].nazwa.toLowerCase()}.`}</p>`}`}
   </div>`;
 }
@@ -570,7 +572,6 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
           <${Txt} label="Nazwa" value=${z.nazwa} placeholder="np. Wizytówki z HS" onChange=${(x_) => up((x) => { x.nazwa = x_; })} />
           <${Txt} label="Klient" value=${z.klient} placeholder="—" onChange=${(x_) => up((x) => { x.klient = x_; })} />
         </div>
-        <${Wiecej} id="zlecenie" label="Produkt, opiekun, termin, materiały">
           <div class="grid2">
             <${Txt} label="Produkt" value=${z.produkt} placeholder="np. Wizytówki" list="kk-produkty" onChange=${(x_) => up((x) => { x.produkt = x_; })} />
             <${Sel} label="Opiekun" value=${z.opiekun} onChange=${(x_) => up((x) => { x.opiekun = x_; })} options=${[["", "—"], ...opiekunowie.map((o) => [o.ini, `${o.ini} · ${o.imie}`])]} />
@@ -578,7 +579,6 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
             <${Txt} label="Materiały (Dysk)" value=${z.materialy || ""} placeholder="https://drive.google.com/…" onChange=${(x_) => up((x) => { x.materialy = x_; })} />
           </div>
           <datalist id="kk-produkty">${PRODUKTY.map((p) => html`<option value=${p} />`)}</datalist>
-        </${Wiecej}>
       </${Podblok}>
 
       <${Podblok} tytul="Produkt">

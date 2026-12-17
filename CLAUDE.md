@@ -32,7 +32,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   awers + rewers, każde z własną matrycą). Stare wyceny: `sciezkaZ(z)` z `z.technologie` w kolejności `KOLEJNOSC` — liczą się 1:1.
   `mapaTech(z)` = słownik typ → parametry dla części silnika pytającej „czy jest X”. Kolory technologii: `KOLORY_TECHNOLOGII`
   (config, paleta kategoryczna z walidatora, stały slot na typ). WŁASNA FORMATKA technologii (`blok`: nx × ny jednostek,
-  orient poziom/pion, rozcinka) = impozycja w impozycji; bloki zagnieżdżają się w kolejności ścieżki (`bloki(z)`), najwyższy
+  orient poziom/pion, dwie rozcinki: `wewn` w środku między jednostkami — null = spady — i `rozcinka` między formatkami) = impozycja w impozycji; bloki zagnieżdżają się w kolejności ścieżki (`bloki(z)`), najwyższy
   jest jednostką na formatce druku (cut.js: `B.top`, `uzytekWlokno`, `ciecia.bloki`). Wycena kroku z blokiem: tłoczenie —
   montaż = użytki w bloku; sito, letterpress, sztanca — ⌈wydrukowane / użytki w bloku⌉ (ROBOCZO). Warianty produktu
   (`z.wzoryLista` z `id`, `inny`): suma ilości ≠ nakład → ostrzeżenie z „OK” (`z.iloscPotwierdzona = "nakład:suma"`) albo
@@ -86,9 +86,9 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   w górnym pasku (`OpcjeMenu`: lista z cenami, nowa opcja = kopia, nazwa, usuń, porównaj), nie w formularzu. Podgląd: (rzut cięcia SVG, wycena, tekst, papier;
   układy cięcia i karta cięcia — zwijane karty `KartaZw`, domyślnie zwinięte, stan w `kk.karty`).
 - UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”): konfiguracja i specyfikacja
-  w JEDNEJ zakładce (Specyfikacja | Awers), potem Rewers i warianty. Na wierzchu: nazwa, klient, format, nakład,
+  w JEDNEJ zakładce (Specyfikacja | Awers), potem Rewers i warianty. Dane zlecenia (nazwa, klient, produkt, opiekun, termin, materiały) ZAWSZE rozwinięte (Radek 17.12). Na wierzchu też: format, nakład,
   kaszerowany / warianty, format druku + krótkie podsumowanie, papier (arkusz, włókno, gramatura, cena), technologie.
-  Reszta pod „Więcej” (`Wiecej`, stan w `kk.wiecej`): produkt/opiekun/termin/materiały, spady/włókno/wzory, dobór
+  Reszta pod „Więcej” (`Wiecej`, stan w `kk.wiecej`): spady/włókno/wzory, dobór
   automatyczny/margines/siatka, grubość/zwyżka/liczę po, cała ścieżka (przy kaszerowaniu / wariantach), uwagi i wysyłka.
 - Formularz = 5 zwijanych ETAPÓW (10.12.2026, stan w `kk.etapy`, „Zwiń / Rozwiń wszystkie”): Etap 1 Użytek (A informacje
   wstępne: nazwa, klient, produkt, opiekun, termin, materiały · B format i nakład) · Etap 2 Papier (A arkusz, z którego drukuję ·
