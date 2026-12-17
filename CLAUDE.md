@@ -86,6 +86,12 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   schowana, zamyka się po wyborze / kliknięciu obok / Esc; nazwa widoku w pasku). Opcje oferty — menu przy numerze wyceny
   w górnym pasku (`OpcjeMenu`: lista z cenami, nowa opcja = kopia, nazwa, usuń, porównaj), nie w formularzu. Podgląd: (rzut cięcia SVG, wycena, tekst, papier;
   układy cięcia i karta cięcia — zwijane karty `KartaZw`, domyślnie zwinięte, stan w `kk.karty`).
+- RZUT CIĘCIA W KOLORACH (Radek 17.12.2026): na arkuszu i formatce formatka druku w kolorze druku (cyfra / sito /
+  letterpress), arkusz do kaszerowania (kanapka) i wspólna formatka kaszerowania w kolorze kaszerowania (formatka druku =
+  formatka kaszerowania → obrys na przemian zielony / niebieski), formatki technologii (bloki) w kolorach swoich technologii
+  także na arkuszu (`wnetrzeFormatki`, `koloryImpozycji`, `LegendaRzutu`). Pod rzutem „Poziomy impozycji — co z czego
+  powstaje” (`PoziomyImpozycji`): kanapka → formatka druku → formatki technologii → pojedynczy użytek (netto + spady),
+  każdy osobno z wymiarem i liczbą użytków.
 - PRZEBIEG WYCENY (Radek 17.12.2026, ZAKŁADKA = STRONA W DRUKU): zakładka INFORMACJE (zlecenie zawsze rozwinięte, produkt:
   format netto, nakład, pytania „Czy kaszerowany?” / „Czy ma warianty?” + lista wariantów z ilością, uwagi). Potem
   „+ Dodaj produkt” (`z.produktDodany`) → zakładki stron, bez podzakładek:

@@ -821,60 +821,122 @@ function GrainLines({ w, h, axis, step = 22 }) {
   else for (let y = step / 2; y < h; y += step) L.push(html`<line x1=${0} y1=${y} x2=${w} y2=${y} />`);
   return html`<g stroke="#111" stroke-opacity=".07" vector-effect="non-scaling-stroke" pointer-events="none">${L}</g>`;
 }
-function ArkuszSVG({ plan, s, M }) {
-  const A = plan.arkusz, f = s.formatka;
+// Kolory poziomów impozycji (Radek 17.12.2026: „podgląd formatek kolorami — jak idą względem siebie”):
+// formatka druku w kolorze druku (cyfra / sito), arkusz do kaszerowania i kanapka w kolorze kaszerowania,
+// formatki technologii (bloki) w kolorach swoich technologii — te same kolory na arkuszu i na formatce.
+function koloryImpozycji(z, s) {
+  const T = z ? mapaTech(z) : {};
+  const druk = T.cyfra?.on ? kolorTechnologii("cyfra") : T.sito?.on ? kolorTechnologii("sito") : T.letterpress?.on ? kolorTechnologii("letterpress") : "#111";
+  const nazwaDruk = T.cyfra?.on ? "druk cyfrowy" : T.sito?.on ? "sitodruk" : T.letterpress?.on ? "letterpress" : "";
+  const kasz = T.kaszerowanie?.on ? kolorTechnologii("kaszerowanie") : null;
+  return { druk, nazwaDruk, kasz, formatkaKanapka: !!kasz && !s.kanapki };
+}
+// Wnętrze formatki: użytki i zagnieżdżone formatki technologii; (x, y) = lewy górny róg formatki, rot = obrócona o 90°
+function wnetrzeFormatki(s, x0, y0, rot, pokazUzytki = true) {
+  const f = s.formatka, BL = s.bloki || [], out = [];
+  const W = rot ? f.h : f.w, H = rot ? f.w : f.h, nx = rot ? f.ny : f.nx, ny = rot ? f.nx : f.ny, uw = rot ? f.uh : f.uw, uh = rot ? f.uw : f.uh, G = f.gap;
+  const m = (W - nx * uw - (nx - 1) * G) / 2, my = (H - ny * uh - (ny - 1) * G) / 2;
+  const uzytek = (x, y, w, h) => pokazUzytki && out.push(html`<rect x=${x} y=${y} width=${w} height=${h} fill="#f0f0ec" stroke="#111" stroke-opacity=".5" vector-effect="non-scaling-stroke" />`);
+  const blok = (i, x, y, r) => {
+    const p = BL[i];
+    const bx = r ? p.ny : p.nx, by = r ? p.nx : p.ny, bw = r ? p.uh : p.uw, bh = r ? p.uw : p.uh, gw = p.gapWewn;
+    for (let a = 0; a < bx; a++) for (let b = 0; b < by; b++) {
+      const cx = x + a * (bw + gw), cy = y + b * (bh + gw);
+      if (i + 1 < BL.length) { const c = BL[i + 1]; blok(i + 1, cx, cy, r !== (Math.abs(c.w - p.uw) > 0.01)); }
+      else uzytek(cx, cy, bw, bh);
+    }
+    out.push(html`<rect x=${x - 0.6} y=${y - 0.6} width=${(r ? p.h : p.w) + 1.2} height=${(r ? p.w : p.h) + 1.2} fill="none" stroke=${p.kolor} stroke-width=${BL.length - i + 1.2} vector-effect="non-scaling-stroke" />`);
+  };
+  const rotTop = (BL.length ? Math.abs(BL[0].w - f.uw) > 0.01 : false) !== rot;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const x = x0 + m + i * (uw + G), y = y0 + my + j * (uh + G);
+    if (BL.length) blok(0, x, y, rotTop); else uzytek(x, y, uw, uh);
+  }
+  return { out, m, my, W, H };
+}
+function ArkuszSVG({ plan, s, M, z, kadr = null }) {
+  const A = plan.arkusz, f = s.formatka, K = koloryImpozycji(z, s);
   const ob = s.ciecia.arkusz === 0 ? 0 : M.gilotyna.obciecieArkusza; // arkusz = formatka → bez obcinania
   const showItems = s.uzytkiNaArkusz <= 2500;
-  return html`<svg viewBox=${`-2 -2 ${A.w + 4} ${A.h + 4}`} role="img" aria-label="Rzut arkusza bazowego">
+  const vb = kadr ? `${ob + kadr.x - 3} ${ob + kadr.y - 3} ${kadr.w + 6} ${kadr.h + 6}` : `-2 -2 ${A.w + 4} ${A.h + 4}`;
+  return html`<svg viewBox=${vb} role="img" aria-label=${kadr ? "Arkusz do kaszerowania" : "Rzut arkusza bazowego"}>
     <defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#d6d6d0" stroke-width="1.6" /></pattern></defs>
     <rect x="0" y="0" width=${A.w} height=${A.h} fill="url(#hatch)" stroke="#111" vector-effect="non-scaling-stroke" />
     <rect x=${ob} y=${ob} width=${A.w - 2 * ob} height=${A.h - 2 * ob} fill="none" stroke="#77776f" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
     ${s.uklad.map((p) => {
       const x = ob + p.x, y = ob + p.y;
-      // w układzie formatki: rot = obrócona o 90° → kolumny/rzędy użytków zamieniają się
-      const nx = p.rot ? f.ny : f.nx, ny = p.rot ? f.nx : f.ny, uw = p.rot ? f.uh : f.uw, uh = p.rot ? f.uw : f.uh;
-      const G = f.gap;
-      const m = (p.w - nx * uw - (nx - 1) * G) / 2;
-      const items = [];
-      if (showItems && !f.netto) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++)
-        items.push(html`<rect x=${x + m + i * (uw + G)} y=${y + (p.h - ny * uh - (ny - 1) * G) / 2 + j * (uh + G)} width=${uw} height=${uh} fill="none" stroke="#111" stroke-opacity=".35" vector-effect="non-scaling-stroke" />`);
-      return html`<g><rect x=${x} y=${y} width=${p.w} height=${p.h} fill=${p.rot ? "#e9e9e4" : "#fff"} stroke="#111" vector-effect="non-scaling-stroke" />${items}</g>`;
+      const wn = !f.netto && showItems ? wnetrzeFormatki(s, x, y, p.rot).out : [];
+      return html`<g><rect x=${x} y=${y} width=${p.w} height=${p.h} fill=${p.rot ? "#e9e9e4" : "#fff"} stroke="none" />${wn}
+        ${K.formatkaKanapka && html`<rect x=${x} y=${y} width=${p.w} height=${p.h} fill="none" stroke=${K.kasz} stroke-width="4" vector-effect="non-scaling-stroke" />`}
+        <rect x=${x} y=${y} width=${p.w} height=${p.h} fill="none" stroke=${f.netto ? "#111" : K.druk} stroke-width=${K.formatkaKanapka ? 4 : 2} stroke-dasharray=${K.formatkaKanapka ? "9 9" : "none"} vector-effect="non-scaling-stroke" /></g>`;
     })}
-    ${s.kanapki && s.kanapki.uklad.map((k) => html`<rect x=${ob + k.x} y=${ob + k.y} width=${k.w} height=${k.h} fill="none" stroke="#111" stroke-width="2.5" stroke-dasharray="10 5" vector-effect="non-scaling-stroke" />`)}
+    ${s.kanapki && s.kanapki.uklad.map((k) => html`<rect x=${ob + k.x} y=${ob + k.y} width=${k.w} height=${k.h} fill="none" stroke=${K.kasz || "#111"} stroke-width="3" stroke-dasharray="10 5" vector-effect="non-scaling-stroke" />`)}
     <${GrainLines} w=${A.w} h=${A.h} axis=${A.grain} />
   </svg>`;
 }
-// Rzut formatki druku. Z formatkami technologii (bloki): każdy poziom obrysowany kolorem swojej technologii,
-// zagnieżdżony do użytków — widać, która formatka należy do której technologii.
-function FormatkaSVG({ s, grainAxis }) {
-  const f = s.formatka;
-  const G = f.gap;
-  const m = (f.w - f.nx * f.uw - (f.nx - 1) * G) / 2, my = (f.h - f.ny * f.uh - (f.ny - 1) * G) / 2;
-  const BL = s.bloki || [];
-  const out = [];
-  const uzytek = (x, y, w, h) => out.push(html`<rect x=${x} y=${y} width=${w} height=${h} fill="#f0f0ec" stroke="#111" stroke-opacity=".55" vector-effect="non-scaling-stroke" />`);
-  // poziom i bloku w (x, y), obrócony (rot) względem swojej orientacji
-  const blok = (i, x, y, rot) => {
-    const p = BL[i];
-    const nx = rot ? p.ny : p.nx, ny = rot ? p.nx : p.ny, uw = rot ? p.uh : p.uw, uh = rot ? p.uw : p.uh, gw = p.gapWewn;
-    for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
-      const cx = x + a * (uw + gw), cy = y + b * (uh + gw);
-      if (i + 1 < BL.length) { const c = BL[i + 1]; blok(i + 1, cx, cy, rot !== (Math.abs(c.w - p.uw) > 0.01)); }
-      else uzytek(cx, cy, uw, uh);
-    }
-    out.push(html`<rect x=${x - 0.6} y=${y - 0.6} width=${(rot ? p.h : p.w) + 1.2} height=${(rot ? p.w : p.h) + 1.2} fill="none" stroke=${p.kolor} stroke-width=${BL.length - i + 1.2} vector-effect="non-scaling-stroke" />`);
-  };
-  const rotTop = BL.length ? Math.abs(BL[0].w - f.uw) > 0.01 : false;
-  for (let i = 0; i < f.nx; i++) for (let j = 0; j < f.ny; j++) {
-    const x = m + i * (f.uw + G), y = my + j * (f.uh + G);
-    if (BL.length) blok(0, x, y, rotTop); else uzytek(x, y, f.uw, f.uh);
-  }
+// Rzut formatki druku: ten sam rysunek wnętrza co na arkuszu, w powiększeniu
+function FormatkaSVG({ s, grainAxis, z }) {
+  const f = s.formatka, K = koloryImpozycji(z, s);
+  const { out, m, my } = wnetrzeFormatki(s, 0, 0, false);
   return html`<svg viewBox=${`-3 -3 ${f.w + 6} ${f.h + 6}`} role="img" aria-label="Rzut formatki">
-    <rect x="0" y="0" width=${f.w} height=${f.h} fill="#fff" stroke=${s.formatka.netto ? "#111" : KOLOR_FORMATKI} stroke-width="1.6" vector-effect="non-scaling-stroke" />
+    <rect x="0" y="0" width=${f.w} height=${f.h} fill="#fff" stroke="none" />
+    ${K.formatkaKanapka && html`<rect x="0" y="0" width=${f.w} height=${f.h} fill="none" stroke=${K.kasz} stroke-width="5" vector-effect="non-scaling-stroke" />`}
+    <rect x="0" y="0" width=${f.w} height=${f.h} fill="none" stroke=${f.netto ? "#111" : K.druk} stroke-width=${K.formatkaKanapka ? 5 : 1.8} stroke-dasharray=${K.formatkaKanapka ? "10 10" : "none"} vector-effect="non-scaling-stroke" />
     ${!f.netto && html`<rect x=${m} y=${my} width=${f.w - 2 * m} height=${f.h - 2 * my} fill="none" stroke="#77776f" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />`}
     ${out}
     <${GrainLines} w=${f.w} h=${f.h} axis=${grainAxis} step=${Math.max(6, Math.min(f.w, f.h) / 14)} />
   </svg>`;
+}
+// Legenda rzutu: poziomy impozycji w kolorach technologii
+function LegendaRzutu({ s, z }) {
+  const K = koloryImpozycji(z, s);
+  return html`<div class="legend" style="margin-top:12px">
+    ${s.kanapki && html`<span class="is--tech" style=${`--k:${K.kasz || "#111"}`}><i class="is--kan"></i>arkusz do kaszerowania (kanapka)</span>`}
+    ${K.formatkaKanapka && html`<span class="is--tech is--pas" style=${`--k:${K.kasz};--k2:${K.druk}`}><i></i>formatka druku = formatka kaszerowania (wspólna awersu i rewersu)</span>`}
+    ${!K.formatkaKanapka && html`<span class="is--tech" style=${`--k:${K.druk}`}><i></i>formatka druku${K.nazwaDruk ? ` (${K.nazwaDruk})` : ""}</span>`}
+    ${(s.bloki || []).map((b) => html`<span class="is--tech" style=${`--k:${b.kolor}`}><i></i>formatka: ${TYPY[b.typ].nazwa.toLowerCase()} (${b.n} uż.)</span>`)}
+    <span><i class="is--uz"></i>użytek</span><span><i class="is--rot"></i>formatka obrócona</span><span><i class="is--waste"></i>odpad</span><span><i class="is--grain"></i>kierunek włókna</span>
+  </div>`;
+}
+// Poziomy impozycji osobno (Radek 17.12.2026): kanapka → formatka druku → formatki technologii → pojedynczy użytek,
+// każdy w kolorze swojej technologii i z wymiarem — widać, co z czego powstaje i jak leży.
+function BlokSVG({ s, i }) {
+  const BL = s.bloki, p = BL[i], out = [];
+  const uzytek = (x, y, w, h) => out.push(html`<rect x=${x} y=${y} width=${w} height=${h} fill="#f0f0ec" stroke="#111" stroke-opacity=".5" vector-effect="non-scaling-stroke" />`);
+  const blok = (j, x, y, r) => {
+    const q = BL[j];
+    const bx = r ? q.ny : q.nx, by = r ? q.nx : q.ny, bw = r ? q.uh : q.uw, bh = r ? q.uw : q.uh, gw = q.gapWewn;
+    for (let a = 0; a < bx; a++) for (let b = 0; b < by; b++) {
+      const cx = x + a * (bw + gw), cy = y + b * (bh + gw);
+      if (j + 1 < BL.length) { const c = BL[j + 1]; blok(j + 1, cx, cy, r !== (Math.abs(c.w - q.uw) > 0.01)); }
+      else uzytek(cx, cy, bw, bh);
+    }
+    out.push(html`<rect x=${x} y=${y} width=${r ? q.h : q.w} height=${r ? q.w : q.h} fill="none" stroke=${q.kolor} stroke-width=${j === i ? 2.4 : 1.4} vector-effect="non-scaling-stroke" />`);
+  };
+  blok(i, 0, 0, false);
+  return html`<svg viewBox=${`-2 -2 ${p.w + 4} ${p.h + 4}`} role="img" aria-label="Formatka technologii">${out}</svg>`;
+}
+function UzytekSVG({ z }) {
+  const w = z.uzytek.w, h = z.uzytek.h, sp = Math.max(0, (z.rozcinka || 0) / 2);
+  return html`<svg viewBox=${`${-sp - 2} ${-sp - 2} ${w + 2 * sp + 4} ${h + 2 * sp + 4}`} role="img" aria-label="Użytek">
+    ${sp > 0 && html`<rect x=${-sp} y=${-sp} width=${w + 2 * sp} height=${h + 2 * sp} fill="none" stroke="#77776f" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" />`}
+    <rect x="0" y="0" width=${w} height=${h} fill="#f0f0ec" stroke="#111" stroke-width="1.6" vector-effect="non-scaling-stroke" />
+  </svg>`;
+}
+function PoziomyImpozycji({ plan, s, M, z }) {
+  const K = koloryImpozycji(z, s), BL = s.bloki || [];
+  if (s.formatka.netto) return null;
+  const poz = [];
+  if (s.kanapki) poz.push({ k: K.kasz || "#111", t: `Arkusz do kaszerowania ${mm(s.kanapki.w)} × ${mm(s.kanapki.h)}`, o: `${s.kanapki.formatekNaKanapce} ${odm(s.kanapki.formatekNaKanapce, "formatka", "formatki", "formatek")} · ${s.kanapki.naArkusz} z arkusza`, el: html`<${ArkuszSVG} plan=${plan} s=${s} M=${M} z=${z} kadr=${s.kanapki.uklad[0]} />` });
+  poz.push({ k: K.formatkaKanapka ? K.kasz : K.druk, k2: K.formatkaKanapka ? K.druk : null, t: `Formatka druku ${mm(s.formatka.w)} × ${mm(s.formatka.h)}`, o: `${K.formatkaKanapka ? "= formatka kaszerowania · " : ""}${s.formatka.uzytkow} uż.${BL.length ? ` (${s.formatka.nx} × ${s.formatka.ny} × formatka ${TYPY[BL[0].typ].nazwa.toLowerCase()})` : ""} · ${s.formatek.naArkusz} z arkusza`, el: html`<${FormatkaSVG} s=${s} grainAxis=${grainInFormatka(plan, s)} z=${z} />` });
+  BL.forEach((b, i) => poz.push({ k: b.kolor, t: `Formatka: ${TYPY[b.typ].nazwa.toLowerCase()} ${mm(b.w)} × ${mm(b.h)}`, o: `${b.nx} × ${b.ny} = ${b.n} uż. · rozcinka w środku ${mm(b.gapWewn)} mm, między formatkami ${mm(b.gap)} mm`, el: html`<${BlokSVG} s=${s} i=${i} />` }));
+  poz.push({ k: "#111", t: `Użytek ${mm(z.uzytek.w)} × ${mm(z.uzytek.h)}`, o: `netto${z.rozcinka > 0 ? ` · spady ${mm(z.rozcinka / 2)} mm na stronę` : ""} · nakład ${z.naklad} szt.`, el: html`<${UzytekSVG} z=${z} />` });
+  return html`<div class="poziomy">
+    ${poz.map((p, i) => html`${i > 0 && html`<span class="poziomy__strz" aria-hidden="true">→</span>`}<figure class="poziomy__el" style=${`--k:${p.k}`}>
+      <div class="poziomy__rys">${p.el}</div>
+      <figcaption><b><i style=${`border-color:${p.k}${p.k2 ? `;box-shadow:inset 0 0 0 2px ${p.k2}` : ""}`}></i>${p.t}</b><span>${p.o}</span></figcaption>
+    </figure>`)}
+  </div>`;
 }
 const KOLOR_FORMATKI = "#257de0";   // formatka druku = kolor druku cyfrowego (KOLORY_TECHNOLOGII.paleta[0])
 
@@ -1057,12 +1119,14 @@ function Podglad({ z, up, M, C, mag, onCena, zPelne = z, upPelne = up, grupa = n
           ${(s.wybrana || wyb?.pusty) && ostrz && html`<div style="margin-bottom:16px">${wyb?.pusty ? html`<p class="note" style="margin-bottom:6px">Wskazany format druku nie wychodzi — pokazuję najtańszą sugestię.</p>` : ""}${ostrz}</div>`}
           ${!s.wybrana && s.papier2?.ostrzezenie && html`<div class="warn" style="margin-bottom:16px"><span>${s.papier2.ostrzezenie}</span></div>`}
           <div class="flow">
-            <figure><${ArkuszSVG} plan=${plan} s=${s} M=${M} />
+            <figure><${ArkuszSVG} plan=${plan} s=${s} M=${M} z=${z} />
               <figcaption><span><b>Arkusz ${plan.arkusz.w} × ${plan.arkusz.h}</b> · ${s.kanapki ? `${s.kanapki.naArkusz} × kanapka ${mm(s.kanapki.w)} × ${mm(s.kanapki.h)} · ` : ""}${s.formatek.naArkusz} formatek</span><span>${s.uzytkiNaArkusz} uż. · wykorzystanie ${pct(s.wykorzystanie)}</span>${s.papier2 && !s.papier2.jakPapier1 && s.papier2.naArkusz > 0 ? html`<span>Papier 2: ${s.papier2.arkuszy} ark. ${s.papier2.arkusz.w} × ${s.papier2.arkusz.h} · ${s.papier2.naArkusz} ${s.kanapki ? odm(s.papier2.naArkusz, "kanapka", "kanapki", "kanapek") : odm(s.papier2.naArkusz, "formatka", "formatki", "formatek")} z arkusza${s.papier2.wloknoZgodne ? "" : " · włókno w poprzek"}</span>` : ""}</figcaption></figure>
-            <figure><${FormatkaSVG} s=${s} grainAxis=${g} />
+            <figure><${FormatkaSVG} s=${s} grainAxis=${g} z=${z} />
               <figcaption><span><b>${s.formatka.netto ? "Użytek" : "Formatka"} ${mm(s.formatka.w)} × ${mm(s.formatka.h)}</b>${s.formatka.netto ? "" : s.bloki ? ` · ${s.formatka.nx} × ${s.formatka.ny} × formatka ${TYPY[s.bloki[0].typ].nazwa.toLowerCase()} = ${s.formatka.uzytkow} uż.` : ` · ${s.formatka.nx} × ${s.formatka.ny} uż.`}</span><span>włókno ∥ boku ${mm(bokWlokna(s.formatka.w, s.formatka.h, g))} mm</span></figcaption></figure>
           </div>
-          <div class="legend" style="margin-top:12px">${s.kanapki && html`<span><i class="is--kan"></i>arkusz do kaszerowania</span>`}<span><i></i>formatka</span><span><i class="is--rot"></i>formatka obrócona</span><span><i class="is--waste"></i>odpad</span><span><i class="is--grain"></i>kierunek włókna</span>${(s.bloki || []).map((b) => html`<span class="is--tech" style=${`--k:${b.kolor}`}><i></i>formatka: ${TYPY[b.typ].nazwa.toLowerCase()} (${b.n} uż.)</span>`)}</div>
+          <${LegendaRzutu} s=${s} z=${z} />
+          <h4 class="poziomy__tytul">Poziomy impozycji — co z czego powstaje</h4>
+          <${PoziomyImpozycji} plan=${plan} s=${s} M=${M} z=${z} />
         </div>
       </div>
 
@@ -1349,9 +1413,9 @@ function RzutZlecenia({ snap }) {
   return html`<div class="card">
       <div class="card__head"><span class="card__title">Rzut cięcia</span><span class="card__sub">arkusz → formatka → użytek</span></div>
       <div class="card__body"><div class="flow">
-        <figure><${ArkuszSVG} plan=${plan} s=${s} M=${snap.M} />
+        <figure><${ArkuszSVG} plan=${plan} s=${s} M=${snap.M} z=${z} />
           <figcaption><span><b>Arkusz ${plan.arkusz.w} × ${plan.arkusz.h}</b> · ${s.kanapki ? `${s.kanapki.naArkusz} × kanapka ${mm(s.kanapki.w)} × ${mm(s.kanapki.h)} · ` : ""}${s.formatek.naArkusz} formatek</span><span>${s.arkuszy} ark. · ${s.formatek.zArkuszy} formatek · ${s.wydrukowane} uż.</span></figcaption></figure>
-        <figure><${FormatkaSVG} s=${s} grainAxis=${g} />
+        <figure><${FormatkaSVG} s=${s} grainAxis=${g} z=${z} />
           <figcaption><span><b>${s.formatka.netto ? "Użytek" : "Formatka"} ${mm(s.formatka.w)} × ${mm(s.formatka.h)}</b>${s.formatka.netto ? "" : s.bloki ? ` · ${s.formatka.nx} × ${s.formatka.ny} × formatka ${TYPY[s.bloki[0].typ].nazwa.toLowerCase()} = ${s.formatka.uzytkow} uż.` : ` · ${s.formatka.nx} × ${s.formatka.ny} uż.`}</span><span>włókno ∥ boku ${mm(bokWlokna(s.formatka.w, s.formatka.h, g))} mm · użytek ${mm(z.uzytek.w)} × ${mm(z.uzytek.h)}</span></figcaption></figure>
       </div></div>
     </div>

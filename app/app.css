@@ -556,3 +556,16 @@ input[type=date].mini { width: auto; }
 .dodaj-tech__gora .dodaj-tech__szukaj { flex: 1; }
 .dodaj-tech .dodaj-tech__lista { max-height: 420px; }
 .kroki > .btn.dodaj { justify-self: start; }
+.legend .is--tech i.is--kan { border: 2px dashed var(--k); width: 14px; }
+.legend i.is--uz { background: #f0f0ec; border: 1px solid rgba(17,17,17,.5); }
+/* Poziomy impozycji: kanapka → formatka druku → formatki technologii → użytek */
+.poziomy__tytul { font-size: 13px; font-weight: 500; margin: 20px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.poziomy { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.poziomy__el { margin: 0; display: grid; gap: 6px; width: 170px; }
+.poziomy__rys { height: 130px; display: flex; align-items: center; justify-content: center; background: var(--soft); border-radius: 2px; padding: 8px; }
+.poziomy__rys svg { max-width: 100%; max-height: 114px; width: auto; height: 100%; }
+.poziomy__el figcaption { display: grid; gap: 2px; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+.poziomy__el figcaption b { color: var(--fg); font-weight: 500; display: flex; gap: 6px; align-items: flex-start; }
+.poziomy__el figcaption b i { flex: none; width: 10px; height: 10px; margin-top: 2px; border: 2px solid; border-radius: 1px; }
+.poziomy__strz { align-self: center; margin-top: -40px; color: var(--muted); }
+.legend .is--pas i { border-color: var(--k); border-style: solid; box-shadow: inset 0 0 0 2px var(--k2); }
