@@ -110,3 +110,21 @@ test("Ilości wariantów: suma ≠ nakład → ostrzeżenie, OK zapisuje potwier
   assert.equal(walidujIlosci({ ...z, iloscPotwierdzona: "500:450" }).potwierdzone, true);
   assert.equal(walidujIlosci({ ...z, naklad: 450 }).ok, true);
 });
+
+test("Przeciąganie: krok ląduje przed / po kroku, na który go upuszczono (także z listy przefiltrowanej)", async () => {
+  const { przeniesWzgledem } = await import("../engine/sciezka.js");
+  const S = ["cyfra", "kaszerowanie", "tloczenie", "ciecie"].map((typ) => nowyKrok(typ));
+  const ids = (L) => L.map((k) => k.typ);
+  assert.deepEqual(ids(przeniesWzgledem(S, S[3].id, S[0].id, false)), ["ciecie", "cyfra", "kaszerowanie", "tloczenie"]);
+  assert.deepEqual(ids(przeniesWzgledem(S, S[0].id, S[2].id, true)), ["kaszerowanie", "tloczenie", "cyfra", "ciecie"]);
+  assert.deepEqual(ids(przeniesWzgledem(S, S[1].id, S[1].id, true)), ids(S));
+});
+
+test("Nowa wycena bez technologii: pusta ścieżka liczy się (sam papier), bez błędów", () => {
+  const z = baza({ sciezka: [] });
+  const p = planuj(z, MASZYNY);
+  const s = wariantFormatki(z, MASZYNY, p, SRA3);
+  const w = wycena(z, s, CENNIK);
+  assert.deepEqual(w.pozycje.map((l) => l.id), ["papier", "wycena"]);
+  assert.equal(tekstWyceny(z).includes("Druk: bez druku"), true);
+});

@@ -448,3 +448,15 @@ input[type=date].mini { width: auto; }
 .legenda-tech { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 .legenda-tech span { display: inline-flex; align-items: center; gap: 5px; }
 .legenda-tech i, .legend .is--tech i { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--k); border-radius: 1px; }
+
+/* Przeciąganie kroków ścieżki */
+.uchwyt { cursor: grab; color: var(--muted); padding: 0 2px 0 10px; font-size: 14px; line-height: 1; user-select: none; }
+.krok__head[draggable="true"], .sciezka li[draggable="true"] { cursor: grab; }
+.krok__head[draggable="true"]:active, .sciezka li[draggable="true"]:active { cursor: grabbing; }
+.sciezka li .uchwyt { padding-left: 0; }
+.is--drag { opacity: .4; }
+.krok.is--przed, .sciezka li.is--przed { box-shadow: 0 -3px 0 0 var(--fg); }
+.krok.is--po, .sciezka li.is--po { box-shadow: 0 3px 0 0 var(--fg); }
+.krok__tytul { user-select: none; }
+.krok__tytul:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.sciezka li .link { cursor: pointer; }

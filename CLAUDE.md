@@ -37,7 +37,9 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   montaż = użytki w bloku; sito, letterpress, sztanca — ⌈wydrukowane / użytki w bloku⌉ (ROBOCZO). Warianty produktu
   (`z.wzoryLista` z `id`, `inny`): suma ilości ≠ nakład → ostrzeżenie z „OK” (`z.iloscPotwierdzona = "nakład:suma"`) albo
   poprawą; wariant „inny niż wszystkie” idzie na własne formatki, jego kroki (`wariant: id`) liczone od jego ilości.
-  Formularz: zakładki Konfiguracja (informacje, produkt, format druku + podsumowanie i podgląd impozycji, ścieżka z ↑↓,
+  Nowa wycena zaczyna się BEZ technologii (pusta ścieżka). Kolejność: przeciąganie w górę / w dół (HTML5 drag & drop,
+  `przeniesWzgledem`, nagłówek karty = uchwyt) i strzałki ↑↓. Formularz: zakładki Konfiguracja (informacje, produkt,
+  format druku + podsumowanie i podgląd impozycji, ścieżka,
   uwagi) · Specyfikacja | Awers + Rewers · Wariant N; „+ Dodaj technologię” (karty kroków z kolorem, parametrami, własną formatką).
 - `engine/wyceny.js` — WYCENY ROBOCZE (10.12.2026, `kk.wyceny` + otwarta para `kk.wycenaAkt`): wycena W-NNN = sprawa klienta
   z OPCJAMI OFERTY (17.12 nazwa zmieniona z „wariantów”; pole `warianty` w kodzie; pełny formularz każda; „+ Opcja oferty” = kopia otwartej). Pola WSPOLNE (nazwa, klient, produkt, opiekun, termin,

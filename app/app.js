@@ -18,7 +18,7 @@ import { nazwyOpcji, bazaWycen, nowaWycena, zapiszWariant, zapiszCene, dodajWari
 import { sesja as odczytajSesje, zaloguj, wyloguj, moze, ROLE, KONTA } from "./konta.js";
 import { etapyProdukcji, postep } from "../engine/produkcja.js";
 import { planuj, wariantFormatki, wloknoFormatki, listaWzorow } from "../engine/cut.js";
-import { TYPY, KOLEJNOSC, BLOK_DOMYSLNY, sciezkaZ, mapaTech, bloki as blokiSciezki, nowyKrok, dodajKrok as dodajKrokSciezki, usunKrok, przesunKrok, ustawKaszerowanie, walidujIlosci, kolorTechnologii, nazwaKroku } from "../engine/sciezka.js";
+import { TYPY, KOLEJNOSC, BLOK_DOMYSLNY, sciezkaZ, mapaTech, bloki as blokiSciezki, nowyKrok, dodajKrok as dodajKrokSciezki, usunKrok, przesunKrok, przeniesWzgledem, ustawKaszerowanie, walidujIlosci, kolorTechnologii, nazwaKroku } from "../engine/sciezka.js";
 import { porownaj, wyroznione, cenaArkusza } from "../engine/pricing.js";
 import { przywrocZlecenie, ustawMaterialy, ustawTermin, bazaStartowa, sprawdz, stanMagazynu, stanBufora, pozycjeBufora, utworzZlecenie, przyjmijDostawe, zakonczZlecenie, anulujZlecenie, przyjmij, korekta, dodajPapier, edytujPapier, filtruj, kluczFormatu, listaBufora, statusPozycji, oznaczZamowione, cofnijZamowienie, ustawDostawce, cofnijDostawe, STATUSY_BUFORA, oznaczEtap, cofnijEtap, zuzyjZBufora } from "../engine/magazyn.js";
 import { PAPIERY_PRZYKLADOWE, STANY_STARTOWE, TYPY_PAPIERU } from "../engine/papiery.js";
@@ -326,19 +326,41 @@ function BlokKroku({ z, k, set }) {
   </div>`;
 }
 
-function KrokKarta({ z, up, k, nr, M, C, kasz, otwarty, przelacz, przesun, usun }) {
+// Przeciąganie w górę / w dół (HTML5 drag & drop). Upuszczenie na górną połowę wiersza = przed nim, na dolną = po nim.
+// Przeciągamy za uchwyt (nagłówek kroku) — pola parametrów zostają normalnie edytowalne.
+function useSortowanie(przenies) {
+  const [drag, setDrag] = useState(null);
+  const [nad, setNad] = useState(null);
+  const koniec = () => { setDrag(null); setNad(null); };
+  return {
+    uchwyt: (id) => ({
+      draggable: true,
+      onDragStart: (e) => { setDrag(id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", id); } catch {} },
+      onDragEnd: koniec,
+    }),
+    cel: (id) => ({
+      onDragOver: (e) => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; const r = e.currentTarget.getBoundingClientRect(); const po = e.clientY > r.top + r.height / 2; if (nad?.id !== id || nad?.po !== po) setNad({ id, po }); },
+      onDrop: (e) => { e.preventDefault(); const src = drag || e.dataTransfer.getData("text/plain"); if (src && src !== id) przenies(src, id, nad?.id === id ? nad.po : false); koniec(); },
+    }),
+    klasa: (id) => (drag === id ? " is--drag" : "") + (drag && drag !== id && nad?.id === id ? (nad.po ? " is--po" : " is--przed") : ""),
+  };
+}
+
+function KrokKarta({ z, up, k, nr, M, C, kasz, otwarty, przelacz, przesun, usun, sort }) {
   const set = (v) => up((x) => { x.sciezka = sciezkaZ(x).map((q) => (q.id === k.id ? v : q)); });
   const [pytaj, setPytaj] = useState(false);
   const zakres = opisZakresu(k, kasz, z);
   const blokUz = k.blok?.on && TYPY[k.typ]?.blok ? blokiSciezki(z).poziomy.find((p) => p.krok.id === k.id)?.n : 0;
   const auto = k.typ === "kaszerowanie";
-  return html`<div class=${`krok${otwarty ? " is--open" : ""}`} style=${`--k:${kolorTechnologii(k.typ)}`}>
-    <div class="krok__head">
-      <button class="krok__tytul" onClick=${przelacz} aria-expanded=${otwarty}>
+  return html`<div class=${`krok${otwarty ? " is--open" : ""}${sort?.klasa(k.id) || ""}`} style=${`--k:${kolorTechnologii(k.typ)}`} ...${sort?.cel(k.id) || {}}>
+    <div class="krok__head" ...${sort?.uchwyt(k.id) || {}}>
+      <span class="uchwyt" title="Przeciągnij, aby zmienić kolejność produkcji" aria-hidden="true">⠿</span>
+      <div class="krok__tytul" role="button" tabIndex="0" aria-expanded=${otwarty} onClick=${przelacz}
+        onKeyDown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); przelacz(); } }}>
         <span class="krok__nr">${nr}</span><span class="krok__kolor"></span>
         <b>${nazwaKroku(k)}</b>
         <small>${[zakres, blokUz && `formatka ${blokUz} uż.`].filter(Boolean).join(" · ")}</small>
-      </button>
+      </div>
       <span class="krok__akcje">
         <button title="Wcześniej w produkcji" onClick=${() => przesun(-1)}>↑</button>
         <button title="Później w produkcji" onClick=${() => przesun(1)}>↓</button>
@@ -361,9 +383,10 @@ function KrokiLista({ z, up, M, C, filtr, nowy, typy, pusto }) {
   const [wybor, setWybor] = useState(false);
   const przelacz = (id) => setOtwarte((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const dodaj = (typ) => { const k = nowyKrok(typ, nowy(typ)); up((x) => { x.sciezka = dodajKrokSciezki(sciezkaZ(x), k); }); setOtwarte((o) => new Set([...o, k.id])); setWybor(false); };
+  const sort = useSortowanie((id, cel, po) => up((x) => { x.sciezka = przeniesWzgledem(sciezkaZ(x), id, cel, po); }));
   return html`<div class="kroki">
     ${widoczne.length ? widoczne.map((k) => html`<${KrokKarta} key=${k.id} z=${z} up=${up} k=${k} nr=${S.indexOf(k) + 1} M=${M} C=${C} kasz=${kasz}
-      otwarty=${otwarte.has(k.id)} przelacz=${() => przelacz(k.id)}
+      otwarty=${otwarte.has(k.id)} przelacz=${() => przelacz(k.id)} sort=${sort}
       przesun=${(d) => up((x) => { x.sciezka = przesunKrok(sciezkaZ(x), k.id, d); })}
       usun=${() => up((x) => { x.sciezka = usunKrok(sciezkaZ(x), k.id); })} />`)
       : html`<p class="empty">${pusto}</p>`}
@@ -524,6 +547,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
   const v = walidujIlosci(z);
   const typyWszystkie = KOLEJNOSC.filter((t) => t !== "kaszerowanie");
   const tabNazwa = kasz ? "Awers" : warianty ? "Wspólna" : "Specyfikacja";
+  const sortS = useSortowanie((id, cel, po) => up((x) => { x.sciezka = przeniesWzgledem(sciezkaZ(x), id, cel, po); }));
 
   return html`<div class="panel__inner">
     <div class="panel__top">
@@ -603,16 +627,17 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, wyc, wariant
       </${Podblok}>
 
       <${Podblok} litera="4" tytul="Ścieżka produkcji" opis="kolejność = kolejność pracy drukarni">
-        <ol class="sciezka">${S.map((k, i) => html`<li style=${`--k:${kolorTechnologii(k.typ)}`}>
-          <span class="krok__nr">${i + 1}</span><span class="krok__kolor"></span>
-          <button class="link" onClick=${() => setTab(k.wariant ? `w:${k.wariant}` : kasz && k.strona === "B" ? "B" : "A")}>${nazwaKroku(k)}</button>
+        <ol class="sciezka">${S.map((k, i) => html`<li class=${sortS.klasa(k.id)} style=${`--k:${kolorTechnologii(k.typ)}`} ...${sortS.uchwyt(k.id)} ...${sortS.cel(k.id)}>
+          <span class="uchwyt" aria-hidden="true">⠿</span><span class="krok__nr">${i + 1}</span><span class="krok__kolor"></span>
+          <span class="link" role="button" tabIndex="0" onClick=${() => setTab(k.wariant ? `w:${k.wariant}` : kasz && k.strona === "B" ? "B" : "A")}>${nazwaKroku(k)}</span>
           <small>${[opisZakresu(k, kasz, z), k.blok?.on && TYPY[k.typ]?.blok && `formatka ${k.blok.nx}×${k.blok.ny}`].filter(Boolean).join(" · ")}</small>
           <span class="krok__akcje">
             <button title="Wcześniej" disabled=${i === 0} onClick=${() => up((x) => { x.sciezka = przesunKrok(sciezkaZ(x), k.id, -1); })}>↑</button>
             <button title="Później" disabled=${i === S.length - 1} onClick=${() => up((x) => { x.sciezka = przesunKrok(sciezkaZ(x), k.id, 1); })}>↓</button>
           </span>
         </li>`)}</ol>
-        <p class="f__hint">Technologie dodajesz w zakładkach specyfikacji. Tu ustawiasz kolejność całej produkcji — z niej powstają etapy, karta cięcia i zagnieżdżenie formatek (wcześniejsza formatka technologii zawiera późniejsze).</p>
+        ${!S.length && html`<p class="empty">Ścieżka jest pusta — dodaj technologie w zakładce „${tabNazwa}”.</p>`}
+        <p class="f__hint">Technologie dodajesz w zakładkach specyfikacji. Tu ustawiasz kolejność całej produkcji — przeciągnij krok w górę lub w dół. Z kolejności powstają etapy, karta cięcia i zagnieżdżenie formatek (wcześniejsza formatka technologii zawiera późniejsze).</p>
       </${Podblok}>
 
       <${Podblok} litera="5" tytul="Uwagi" opis=${[z.uwagiKlient?.trim() && "dla klienta", z.uwagiProdukcja?.trim() && "dla produkcji"].filter(Boolean).join(" · ") || "brak"}>
@@ -901,7 +926,7 @@ function Podglad({ z, up, M, C, mag, onCena }) {
       </div>
 
       <div class="card">
-        <div class="card__head"><span class="card__title">Wycena wariantu</span><span class="card__sub">${mm(s.formatka.w)} × ${mm(s.formatka.h)}</span></div>
+        <div class="card__head"><span class="card__title">Wycena</span><span class="card__sub">${mm(s.formatka.w)} × ${mm(s.formatka.h)}</span></div>
         <div class="card__body">
           <div class="price">${w.pozycje.map((l) => html`<div class="price__row"><span>${l.label}${l.opis && html`<small>${l.opis}</small>`}</span><b>${zl(l.kwota)}</b></div>`)}</div>
           <div class="price__sum">
@@ -1815,7 +1840,8 @@ function App({ konto, onWyloguj }) {
   const setView = (v) => setViewRaw(moze(konto, WIDOKI[v] || v) ? v : "zlecenia");
   // Wyceny robocze: baza wycen z wariantami + otwarta para (wycena, wariant). Formularz edytuje otwarty wariant.
   // Pierwsze uruchomienie: dotychczasowa wycena z tej przeglądarki (kk.zlecenie) staje się wyceną roboczą W-001.
-  const nowyFormularz = () => { const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; return n; };
+  // Nowa wycena zaczyna się bez żadnej technologii (Radek, 17.12.2026) — ścieżkę układa obsługa
+  const nowyFormularz = () => { const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; n.sciezka = []; return n; };
   const [W, setWRaw] = useState(() => {
     let b = nazwyOpcji(store.get("kk.wyceny", null)), a = store.get("kk.wycenaAkt", null);
     if (!b) {

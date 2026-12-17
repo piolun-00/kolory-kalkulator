@@ -166,6 +166,18 @@ export function przeniesKrok(S, id, gdzie) {
   const i = Math.max(0, Math.min(bez.length, gdzie));
   return [...bez.slice(0, i), k, ...bez.slice(i)];
 }
+// Przeciąganie na liście: krok `id` ląduje przed albo po kroku `celId` (lista w zakładce może być przefiltrowana —
+// pozycję liczymy w całej ścieżce, względem kroku, na który go upuszczono)
+export function przeniesWzgledem(S, id, celId, po = false) {
+  if (id === celId) return S;
+  const k = S.find((x) => x.id === id);
+  if (!k) return S;
+  const bez = S.filter((x) => x.id !== id);
+  const i = bez.findIndex((x) => x.id === celId);
+  if (i < 0) return S;
+  const j = po ? i + 1 : i;
+  return [...bez.slice(0, j), k, ...bez.slice(j)];
+}
 // Kaszerowanie z rdzenia: włączenie dokłada krok kaszerowania (i rozdziela kroki ze stroną na awers), wyłączenie usuwa.
 export function ustawKaszerowanie(S, on) {
   const jest = S.some((k) => k.typ === "kaszerowanie");
