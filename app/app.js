@@ -2032,7 +2032,7 @@ function App({ konto, onWyloguj }) {
   // Wyceny robocze: baza wycen z wariantami + otwarta para (wycena, wariant). Formularz edytuje otwarty wariant.
   // Pierwsze uruchomienie: dotychczasowa wycena z tej przeglądarki (kk.zlecenie) staje się wyceną roboczą W-001.
   // Nowa wycena zaczyna się bez żadnej technologii (Radek, 17.12.2026) — ścieżkę układa obsługa
-  const nowyFormularz = () => { const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; n.sciezka = []; n.produktDodany = false; return n; };
+  const nowyFormularz = () => { const n = zlecenieDomyslne(); n.opiekun = konto.ini || ""; n.sciezka = [nowyKrok("ciecie", { zakladka: "A" })]; n.produktDodany = false; return n; };
   const [W, setWRaw] = useState(() => {
     let b = nazwyOpcji(store.get("kk.wyceny", null)), a = store.get("kk.wycenaAkt", null);
     if (!b) {
