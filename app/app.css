@@ -552,3 +552,7 @@ input[type=date].mini { width: auto; }
 .razem__head span { font-size: 12px; color: var(--muted); }
 .btn--duzy { width: 100%; padding: 16px 20px; font-size: 16px; justify-content: center; }
 .strona-tytul { font-size: 15px; font-weight: 500; margin: 8px 0 -4px; padding-top: 12px; border-top: 2px solid var(--fg); }
+.dodaj-tech__gora { display: flex; gap: 10px; align-items: center; }
+.dodaj-tech__gora .dodaj-tech__szukaj { flex: 1; }
+.dodaj-tech .dodaj-tech__lista { max-height: 420px; }
+.kroki > .btn.dodaj { justify-self: start; }

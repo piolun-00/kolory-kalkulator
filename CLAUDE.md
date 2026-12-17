@@ -106,7 +106,9 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   Podgląd: grupa otwartej zakładki + „Razem — wszystkie warianty” (`polaczWyceny`, opłata „Wycena” raz).
   Kaszerowanie a format druku (Radek 17.12): wskazany format, który nie mieści się na arkuszu do kaszerowania, zmienia się
   SAM (podgląd): najpierw drugi kierunek włókna, potem najtańsza sugestia; nad rzutem notka, co zmieniono.
-  Wybór technologii (Radek 17.12): rozwijana lista alfabetyczna z wyszukiwarką (bez ogonków), kilka naraz („Dodaj (N)”).
+  Wybór technologii (Radek 17.12): przycisk i rozwijana lista NA GÓRZE pola technologii (kroki pod spodem); wszystkie
+  technologie oprócz kaszerowania (to pytanie w Informacjach), alfabetycznie, wyszukiwarka bez ogonków, kilka naraz —
+  „Dodaj (N)” obok wyszukiwarki.
 - UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”). Dane zlecenia (nazwa, klient, produkt, opiekun, termin, materiały) ZAWSZE rozwinięte (Radek 17.12). Na wierzchu też: format, nakład,
   kaszerowany / warianty, format druku + krótkie podsumowanie, papier (arkusz, włókno, gramatura, cena), technologie.
   Reszta pod „Więcej” (`Wiecej`, stan w `kk.wiecej`): spady/włókno/wzory, dobór

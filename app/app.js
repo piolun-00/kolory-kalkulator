@@ -412,27 +412,28 @@ function KrokiLista({ z, up, M, C, filtr, nowy, typy, pusto }) {
     zamknijWybor();
   };
   const sort = useSortowanie((id, cel, po) => up((x) => { x.sciezka = przeniesWzgledem(sciezkaZ(x), id, cel, po); }));
+  // Przycisk i lista technologii na górze pola (Radek 17.12.2026), pod nimi kroki tej strony
   return html`<div class="kroki">
-    ${widoczne.length ? widoczne.map((k) => html`<${KrokKarta} key=${k.id} z=${z} up=${up} k=${k} nr=${S.indexOf(k) + 1} M=${M} C=${C} kasz=${kasz}
-      otwarty=${otwarte.has(k.id)} przelacz=${() => przelacz(k.id)} sort=${sort}
-      przesun=${(d) => up((x) => { x.sciezka = przesunKrok(sciezkaZ(x), k.id, d); })}
-      usun=${() => up((x) => { x.sciezka = usunKrok(sciezkaZ(x), k.id); })} />`)
-      : html`<p class="empty">${pusto}</p>`}
     ${wybor ? html`<div class="dodaj-tech">
-        <input class="dodaj-tech__szukaj" type="search" placeholder="Szukaj technologii…" value=${szukaj} autofocus
-          onInput=${(e) => setSzukaj(e.target.value)} onKeyDown=${(e) => { if (e.key === "Escape") zamknijWybor(); if (e.key === "Enter") { if (zazn.size) dodajZaznaczone(); else if (lista.length === 1) dodajZaznaczone(lista[0]); } }} />
+        <div class="dodaj-tech__gora">
+          <input class="dodaj-tech__szukaj" type="search" placeholder="Szukaj technologii…" value=${szukaj} autofocus
+            onInput=${(e) => setSzukaj(e.target.value)} onKeyDown=${(e) => { if (e.key === "Escape") zamknijWybor(); if (e.key === "Enter") { if (zazn.size) dodajZaznaczone(); else if (lista.length === 1) dodajZaznaczone(lista[0]); } }} />
+          <button class="btn is--primary" disabled=${!zazn.size} onClick=${() => dodajZaznaczone()}>Dodaj${zazn.size ? ` (${zazn.size})` : ""}</button>
+          <button class="link" onClick=${zamknijWybor}>Anuluj</button>
+        </div>
         <div class="dodaj-tech__lista" role="listbox" aria-multiselectable="true">
           ${lista.map((typ) => html`<label class="dodaj-tech__opcja" style=${`--k:${kolorTechnologii(typ)}`}>
             <input type="checkbox" checked=${zazn.has(typ)} onChange=${() => setZazn((o) => { const n = new Set(o); n.has(typ) ? n.delete(typ) : n.add(typ); return n; })} />
             <span class="krok__kolor"></span>${TYPY[typ].nazwa}</label>`)}
           ${!lista.length && html`<p class="empty">Nic nie pasuje do „${szukaj}”.</p>`}
         </div>
-        <div class="dodaj-tech__dol">
-          <button class="btn is--primary" disabled=${!zazn.size} onClick=${() => dodajZaznaczone()}>Dodaj${zazn.size ? ` (${zazn.size})` : ""}</button>
-          <button class="link" onClick=${zamknijWybor}>Anuluj</button>
-        </div>
       </div>`
       : html`<button class="btn dodaj" onClick=${() => setWybor(true)}>+ Dodaj technologię</button>`}
+    ${widoczne.length ? widoczne.map((k) => html`<${KrokKarta} key=${k.id} z=${z} up=${up} k=${k} nr=${S.indexOf(k) + 1} M=${M} C=${C} kasz=${kasz}
+      otwarty=${otwarte.has(k.id)} przelacz=${() => przelacz(k.id)} sort=${sort}
+      przesun=${(d) => up((x) => { x.sciezka = przesunKrok(sciezkaZ(x), k.id, d); })}
+      usun=${() => up((x) => { x.sciezka = usunKrok(sciezkaZ(x), k.id); })} />`)
+      : html`<p class="empty">${pusto}</p>`}
   </div>`;
 }
 
