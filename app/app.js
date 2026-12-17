@@ -248,6 +248,7 @@ function NaWzor({ z, t, set, co }) {
 // Technologie dokładamy przyciskiem — każda jest krokiem ścieżki, ma swój kolor i może mieć własną formatkę (blok).
 const zakresKroku = (k, kasz) => (k.wariant ? "wariant" : !kasz || !TYPY[k.typ]?.strona ? "wspolny" : k.strona === "B" ? "B" : k.strona === "AB" ? "AB" : "A");
 function opisZakresu(k, kasz, z) {
+  if (k.typ === "kaszerowanie") return "awers + rewers · wspólna formatka";
   if (k.wariant) { const L = z.wzoryLista || []; const i = L.findIndex((w) => w.id === k.wariant); return i < 0 ? "wariant" : (L[i].nazwa || `Wariant ${i + 1}`); }
   if (z.wzoryRozne && TYPY[k.typ]?.strona && k.strona === "B") return "wszystkie warianty";
   if (!kasz) return "";
@@ -571,7 +572,8 @@ const upWariantu = (up, id) => (fn) => up((x) => {
 // Specyfikacja jednej strony druku (Radek 17.12.2026: „zakładka = strona w druku”). Awers: format druku (przy kaszerowaniu
 // wspólna formatka obu stron — użytki muszą przylegać), papier i technologie awersu. Rewers: przy kaszerowaniu drugi papier,
 // i technologie rewersu. Druk cyfrowy na stronie ma tylko liczbę kolorów 1–4; „4+4” składa silnik (sciezkaLiczona).
-const naZakladce = (k, strona) => (TYPY[k.typ]?.strona && k.strona ? (strona === "B" ? k.strona === "B" : k.strona !== "B") : (k.zakladka || (k.typ === "kaszerowanie" ? "B" : "A")) === strona);
+// Kaszerowanie widać na obu stronach (i w wariantach) — skleja awers z rewersem, ma miejsce w kolejności produkcji obu.
+const naZakladce = (k, strona) => k.typ === "kaszerowanie" || (TYPY[k.typ]?.strona && k.strona ? (strona === "B" ? k.strona === "B" : k.strona !== "B") : (k.zakladka || (k.typ === "kaszerowanie" ? "B" : "A")) === strona);
 function SpecStrona({ zs, ups, M, C, db, edytujWKartotece, strona, maRewers, wspolna = false }) {
   const T = mapaTech(zs);
   const kasz = !!T.kaszerowanie?.on;
@@ -621,7 +623,7 @@ function SpecStrona({ zs, ups, M, C, db, edytujWKartotece, strona, maRewers, wsp
     ${maRewers && S.length > 1 && html`<${Wiecej} id="sciezka" label=${`Kolejność całej produkcji — awers + rewers (${S.length})`}>
       <ol class="sciezka">${S.map((k, i) => html`<li class=${sortS.klasa(k.id)} style=${`--k:${kolorTechnologii(k.typ)}`} ...${sortS.uchwyt(k.id)} ...${sortS.cel(k.id)}>
         <span class="uchwyt" aria-hidden="true">⠿</span><span class="krok__nr">${i + 1}</span><span class="krok__kolor"></span>
-        <span>${nazwaKroku(k)}</span><small>${naZakladce(k, "B") ? "rewers" : "awers"}</small>
+        <span>${nazwaKroku(k)}</span><small>${k.typ === "kaszerowanie" ? "sklejenie stron" : naZakladce(k, "B") ? "rewers" : "awers"}</small>
       </li>`)}</ol>
       <p class="f__hint">Przeciągnij krok w górę lub w dół, żeby zmienić kolejność produkcji.</p>
     </${Wiecej}>`}`;
@@ -776,7 +778,7 @@ function Zlecenie({ z, up, M, C, db, edytujWKartotece, opiekunowie, tab, setTab 
           ${kasz && html`<${Papier2Sekcja} z=${z} up=${up} db=${db} C=${C} edytujWKartotece=${edytujWKartotece} />
             <p class="f__hint">Kaszerowanie: strony wariantów drukujemy na tym papierze (wspólnym dla wariantów) i sklejamy ze stroną wspólną na jej formatce.</p>`}
           <${Podblok} tytul=${`Technologie — ${w.nazwa || `Wariant ${i + 1}`}`}>
-            <${KrokiLista} z=${z} up=${up} M=${M} C=${C} filtr=${(k) => (!k.wariant && naZakladce(k, "B") && k.typ !== "kaszerowanie") || k.wariant === id} nowy=${nowyW}
+            <${KrokiLista} z=${z} up=${up} M=${M} C=${C} filtr=${(k) => (!k.wariant && naZakladce(k, "B")) || k.wariant === id} nowy=${nowyW}
               typy=${KOLEJNOSC.filter((t) => t !== "kaszerowanie")} pusto="Strona wariantu bez zadruku. Dodaj np. druk cyfrowy." />
             <${Check} label="Nowe technologie dodawaj we wszystkich wariantach" checked=${wszystkim} onChange=${setWszystkim} />
             <p class="f__hint">${wszystkim ? "Dodana technologia trafi do każdego wariantu (opis: „wszystkie warianty”)." : `Dodana technologia będzie tylko w wariancie „${w.nazwa || `Wariant ${i + 1}`}” i liczy się od jego ilości.`}</p>

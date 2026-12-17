@@ -100,6 +100,8 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
     (`kopiujKrokiWariantu`). Checkbox odznaczony = brak strony wspólnej: każdy wariant to osobny produkt z pełną
     specyfikacją (awers + rewers w jego zakładce; `w.wlasna`, `w.spec`, grupy `grupyProdukcji`).
   Kroki z zakładek mają `zakladka` (A/B) i `strona`; selektor strony przy kroku znika (stronę wyznacza zakładka).
+  KASZEROWANIE widać na liście technologii KAŻDEJ strony (i wariantu) w miejscu z kolejności produkcji, opis
+  „awers + rewers · wspólna formatka” (Radek 17.12).
   DRUK CYFROWY na stronie = liczba kolorów 1–4 (`kolory`), nie „4+4”. `sciezkaLiczona(z)` (silnik, tekst, karta) składa:
   bez kaszerowania awers a + rewers b = jeden przelot „a+b”; z kaszerowaniem „a+0” i „b+0” (równe → jeden krok „obie”).
   Foliowanie awers + rewers bez kaszerowania = jedno dwustronne. Kolorystyka bez wiersza w cenniku (2, 3 kolory) —
