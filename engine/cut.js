@@ -1,5 +1,6 @@
 /* KALKULATOR POLIGRAFICZNY KHOREI — Copyright © 2026 Radosław Prośniak (KHOREI).
    Wszelkie prawa zastrzeżone. Licencja użytkowa: patrz LICENSE. */
+import { mapaTech, bloki as blokiSciezki } from "./sciezka.js";
 
 // SILNIK CIĘCIA I IMPOZYCJI
 // Droga papieru: arkusz bazowy (B1) → formatka robocza (to, co wchodzi do maszyny) → użytek netto.
@@ -34,6 +35,12 @@ export function wloknoOK(uw, uh, grain, wymog) {
   const lng = osDlugiego(uw, uh);
   if (!lng) return true;
   return wymog === "dlugi" ? grain === lng : grain !== lng;
+}
+
+// Włókno użytku, gdy na formatce leżą bloki: jednostka obrócona (urot) i użytek obrócony w bloku (uzRot) się składają.
+export function uzytekWlokno(z, B, urot, g) {
+  const r = !!urot !== !!B?.top?.uzRot;
+  return wloknoOK(r ? z.uzytek.h : z.uzytek.w, r ? z.uzytek.w : z.uzytek.h, g, z.uzytek.wlokno);
 }
 
 // Czy formatka (fw × fh, włókno `grain` w jej układzie) wejdzie do maszyny cyfrowej — i jak.
@@ -215,11 +222,16 @@ export function planuj(z, M, gapDomyslny = 3) {
   const arkusz = arkuszZ(z.arkusz);
   const ob = M.gilotyna.obciecieArkusza;
   const uzW = arkusz.w - 2 * ob, uzH = arkusz.h - 2 * ob; // pole użyteczne arkusza po obcięciu krawędzi
-  const T = z.technologie;
+  const T = mapaTech(z);
   let ctx;
   const maCyfre = T.cyfra?.on;
   const gram = z.papier.gram;
-  const u = { w: z.uzytek.w, h: z.uzytek.h };
+  // Impozycja zagnieżdżona (17.12.2026): gdy technologie mają własne formatki (bloki), jednostką na formatce druku jest
+  // najwyższy blok (np. 2 wizytówki do hot stampingu), z rozcinką tego bloku; użytków na formatce = jednostki × użytki w bloku.
+  const B = blokiSciezki(z, gap);
+  const u = B.top ? { w: B.top.w, h: B.top.h } : { w: z.uzytek.w, h: z.uzytek.h };
+  const gapU = B.top ? B.top.gap : gap;
+  const uzOK = (urot, g) => uzytekWlokno(z, B, urot, g);
 
   // Ograniczenia formatki wynikające ze ścieżki technologicznej
   const stacje = [];
@@ -228,7 +240,10 @@ export function planuj(z, M, gapDomyslny = 3) {
   if (T.sito?.on && !maCyfre) stacje.push(M.sito);
   // Bez cyfry formatka służy situ / tłoczeniu — montaż od 1 do 4 użytków (arkusz: „jedynki, dwójki, trójki, czwórki”)
   const analog = !maCyfre && (T.sito?.on || T.tloczenie?.on || T.letterpress?.on);
-  const maxUzytkow = analog ? Math.min(...[T.sito?.on && M.sito.montazMax, T.tloczenie?.on && M.tloczenie.montazMax, T.letterpress?.on && M.letterpress.montazMax].filter(Boolean)) : Infinity;
+  // Montaż 1–4 dotyczy technologii, które pracują na samej formatce; technologia z własną formatką ma montaż z bloku
+  const bezBloku = (typ) => T[typ]?.on && !B.poziomy.some((p) => p.krok.typ === typ);
+  const limity = [bezBloku("sito") && M.sito.montazMax, bezBloku("tloczenie") && M.tloczenie.montazMax, bezBloku("letterpress") && M.letterpress.montazMax].filter(Boolean);
+  const maxUzytkow = analog && limity.length ? Math.min(...limity) : Infinity;
   const marginStacji = maCyfre ? M.cyfra.margines : analog ? M.sito.margines : 0;
   const margin = !maCyfre && !analog ? 0 : Number.isFinite(z.margines) ? z.margines : marginStacji;
 
@@ -238,11 +253,11 @@ export function planuj(z, M, gapDomyslny = 3) {
   if (Math.abs(u.w - u.h) > EPS) orient.push({ uw: u.h, uh: u.w, urot: true });
   const limit = maCyfre ? Math.max(M.cyfra.dlugoscMaxBypass, M.cyfra.krawedzMax) : Math.max(uzW, uzH);
   for (const o of orient) {
-    const nxMax = ileWRzedzie(limit - 2 * margin, o.uw, gap), nyMax = ileWRzedzie(limit - 2 * margin, o.uh, gap);
+    const nxMax = ileWRzedzie(limit - 2 * margin, o.uw, gapU), nyMax = ileWRzedzie(limit - 2 * margin, o.uh, gapU);
     for (let nx = 1; nx <= nxMax; nx++) for (let ny = 1; ny <= nyMax; ny++) {
       if (nx * ny > maxUzytkow) continue;
-      if (analog && z.montaz && nx * ny !== z.montaz) continue; // montaż wybrany ręcznie (jedynki…czwórki)
-      const f = wymiarFormatki(nx, ny, o.uw, o.uh, gap, margin);
+      if (analog && limity.length && z.montaz && nx * ny !== z.montaz) continue; // montaż wybrany ręcznie (jedynki…czwórki)
+      const f = wymiarFormatki(nx, ny, o.uw, o.uh, gapU, margin);
       kandydaci.push({ ...o, nx, ny, fw: f.w, fh: f.h, standard: false });
     }
   }
@@ -250,14 +265,14 @@ export function planuj(z, M, gapDomyslny = 3) {
   if (!maCyfre && !analog) for (const o of orient) kandydaci.push({ ...o, nx: 1, ny: 1, fw: o.uw, fh: o.uh, standard: false, netto: true });
   // Standard SRA3+ 330 × 488 — tak liczy dziś arkusz, zawsze pokazujemy go dla porównania
   if (maCyfre) for (const o of orient) {
-    const nx = ileWRzedzie(330 - 2 * margin, o.uw, gap), ny = ileWRzedzie(488 - 2 * margin, o.uh, gap);
+    const nx = ileWRzedzie(330 - 2 * margin, o.uw, gapU), ny = ileWRzedzie(488 - 2 * margin, o.uh, gapU);
     if (nx && ny) kandydaci.push({ ...o, nx, ny, fw: 330, fh: 488, standard: true });
   }
 
   const wyniki = [];
   // Kaszerowanie bez cyfry: formatki powstają z kaszerowanych arkuszy (kanapek), nie są kaszerowane pojedynczo
   const kanapki = !!T.kaszerowanie?.on && !maCyfre;
-  ctx = { arkusz, uzW, uzH, stacje, maCyfre, gram, margin, gap, kanapki };
+  ctx = { arkusz, uzW, uzH, stacje, maCyfre, gram, margin, gap: gapU, gapUzytkow: gap, kanapki, bloki: B };
   for (const k of kandydaci) {
     if (!stacje.every((s) => miesciSie(k.fw, k.fh, s))) continue;
     // Dwie orientacje formatki na arkuszu: rot=false (fw wzdłuż X arkusza), rot=true (obrócona o 90°).
@@ -266,7 +281,7 @@ export function planuj(z, M, gapDomyslny = 3) {
     for (const rot of [false, true]) {
       // włókno w układzie formatki
       const g = rot ? flip(arkusz.grain) : arkusz.grain;
-      if (!wloknoOK(k.uw, k.uh, g, z.uzytek.wlokno)) continue;
+      if (!uzOK(k.urot, g)) continue;
       if (maCyfre) {
         const c = cyfraPrzyjmie(k.fw, k.fh, g, gram, M.cyfra, z.pozwolBypass);
         if (!c.ok) continue;
@@ -277,7 +292,7 @@ export function planuj(z, M, gapDomyslny = 3) {
     if (!dozw.length) continue;
     const g = kanapki ? naKanapkach(uzW, uzH, dozw, M.kaszerowanie) : gilotyna(uzW, uzH, dozw);
     if (!g.count) continue;
-    wyniki.push(metryki(z, M, arkusz, { ...k, gap, margin: k.netto ? 0 : margin }, g, cyfraInfo));
+    wyniki.push(metryki(z, M, arkusz, { ...k, gap: gapU, margin: k.netto ? 0 : margin }, g, cyfraInfo, B));
   }
   // Duplikaty (ta sama formatka z dwóch dróg) i scenariusze zdominowane wypadają
   const uniq = new Map();
@@ -295,8 +310,12 @@ export function planuj(z, M, gapDomyslny = 3) {
 // Lista wzorów z nakładami. „Różne nakłady” (notatka Radka „Jeden wzór – różne nakłady”): z.wzoryRozne + z.wzoryLista.
 // Inaczej nakład dzielony po równo na z.wzory wzorów (jak w arkuszu: C6 wzory, C9 nakład na wzór).
 export function listaWzorow(z) {
-  const L = (z.wzoryRozne && Array.isArray(z.wzoryLista) ? z.wzoryLista : []).filter((w) => w.naklad > 0);
-  if (L.length) return L.map((w, i) => ({ nazwa: (w.nazwa || "").trim() || `Wzór ${i + 1}`, naklad: Math.round(w.naklad) }));
+  // id i „inny” (wariant z inną technologią niż wspólna — idzie na własne formatki, jego kroki liczone od jego ilości);
+  // numer i id z pozycji na liście, zanim odpadną warianty bez ilości
+  const L = (z.wzoryRozne && Array.isArray(z.wzoryLista) ? z.wzoryLista : [])
+    .map((w, i) => ({ id: w.id || `w${i + 1}`, nazwa: (w.nazwa || "").trim() || `Wariant ${i + 1}`, naklad: Math.round(w.naklad), inny: !!w.inny }))
+    .filter((w) => w.naklad > 0);
+  if (L.length) return L;
   const n = Math.max(1, z.wzory || 1), q = Math.ceil(z.naklad / n);
   return Array.from({ length: n }, (_, i) => ({ nazwa: n > 1 ? `Wzór ${i + 1}` : "", naklad: q }));
 }
@@ -308,6 +327,14 @@ export function listaWzorow(z) {
 // k = ⌈nakład / N⌉ miejsc, a Σ k mieści się na formatce. Gdy wzorów jest więcej niż miejsc — kilka układów: ⌈Σ / miejsc⌉.
 export function rozkladWzorow(lista, upf, mieszaj) {
   const suma = lista.reduce((a, w) => a + w.naklad, 0);
+  if (!lista.length) return { mieszane: mieszaj, formatek: 0, pozycje: [], suma: 0 };
+  // Warianty „inne” (inna technologia) nie mieszają się z resztą — każdy na własnych formatkach
+  if (mieszaj && lista.some((w) => w.inny) && lista.some((w) => !w.inny)) {
+    const a = rozkladWzorow(lista.filter((w) => !w.inny), upf, true), b = rozkladWzorow(lista.filter((w) => w.inny), upf, false);
+    const poz = lista.map((w) => [...a.pozycje, ...b.pozycje].find((p) => p === w || (p.id && p.id === w.id && p.nazwa === w.nazwa)));
+    return { ...a, formatek: a.formatek + b.formatek, suma, pozycje: poz, osobne: b.formatek };
+  }
+  if (mieszaj && lista.every((w) => w.inny)) return rozkladWzorow(lista, upf, false);
   if (!mieszaj) {
     const poz = lista.map((w) => { const f = Math.ceil(w.naklad / upf); return { ...w, formatek: f, wydrukowane: f * upf, nadwyzka: f * upf - w.naklad }; });
     return { mieszane: false, formatek: poz.reduce((a, w) => a + w.formatek, 0), pozycje: poz, suma };
@@ -327,12 +354,14 @@ export function rozkladWzorow(lista, upf, mieszaj) {
   }
 }
 
-function metryki(z, M, arkusz, k, g, cyfraInfo) {
-  const upf = k.nx * k.ny;
+function metryki(z, M, arkusz, k, g, cyfraInfo, B = blokiSciezki(z, Number.isFinite(z.rozcinka) ? z.rozcinka : 3)) {
+  // Z blokami: jednostek na formatce k.nx × k.ny, każda z B.uzytkowNaJednostke użytków
+  const naJedn = B?.uzytkowNaJednostke || 1;
+  const upf = k.nx * k.ny * naJedn;
   const naArkusz = g.count;
   const uzytkiNaArkusz = upf * naArkusz;
   // Formatki: na cyfrze wzory można mieszać na jednej formatce; w sicie / tłoczeniu / letterpressie każdy wzór to osobne formatki.
-  const mieszaj = !!z.technologie.cyfra?.on;
+  const mieszaj = !!mapaTech(z).cyfra?.on;
   const rw = rozkladWzorow(listaWzorow(z), upf, mieszaj);
   const formatekPotrzeba = rw.formatek;
   const arkuszyNetto = Math.ceil(formatekPotrzeba / naArkusz);
@@ -354,7 +383,7 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
   // Przy kaszerowaniu arkusz bazowy tniemy dla każdego papieru osobno (×2 stosy), a kanapkę / formatkę — w podwójnej grubości.
   // Papier 2 (kaszerowanie) liczony osobno: własny arkusz, włókno, grubość i zwyżka (papierDrugi).
   const grub = (z.papier.mikrony || 300) / 1000;
-  const kasz = !!z.technologie.kaszerowanie?.on;
+  const kasz = !!mapaTech(z).kaszerowanie?.on;
   const wys = M.gilotyna.wysokoscStosu || 80;
   const K = g.kanapki;
   const kanapki = K ? { ...K, zArkuszy: arkuszy * K.naArkusz } : null;
@@ -371,9 +400,21 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
   const stosyArkusz = stosyArkusz1 + (p2 ? p2.stosy : 0);
   const stosyFormatka = Math.max(1, Math.ceil((formatek * grubKan) / wys));
   const stosyKanapka = K ? Math.max(1, Math.ceil((kanapki.zArkuszy * grubKan) / wys)) : 0;
+  // Cięcie bloków (impozycja zagnieżdżona): formatka → bloki najwyższego poziomu (jak siatka użytków wyżej), dalej każdy
+  // blok → jednostki niższego poziomu. Linie na sztukę = 2 na przerwę z rozcinką (1 bez), stosy z liczby sztuk ROBOCZO.
+  const blokiCiecia = [];
+  let sztuk = formatek * k.nx * k.ny;
+  for (const p of B?.poziomy || []) {
+    const nP = (p.gapWewn ?? 3) > 0 ? 2 : 1;
+    const linii = nP * (p.nx - 1) + nP * (p.ny - 1);
+    if (linii) blokiCiecia.push({ krok: p.krok.id, typ: p.krok.typ, linii, sztuk, stosy: Math.max(1, Math.ceil((sztuk * grubKan) / wys)), w: p.w, h: p.h, n: p.nx * p.ny });
+    sztuk *= p.nx * p.ny;
+  }
   return {
     id: `${k.fw}x${k.fh}-${k.nx}x${k.ny}${k.urot ? "r" : ""}${k.standard ? "-std" : ""}${K ? `-k${K.n}x${K.m}` : ""}`,
-    formatka: { w: k.fw, h: k.fh, nx: k.nx, ny: k.ny, uw: k.uw, uh: k.uh, uzytkow: upf, standard: k.standard, netto: !!k.netto, gap: k.gap ?? 3, margin: k.margin ?? 0 },
+    formatka: { w: k.fw, h: k.fh, nx: k.nx, ny: k.ny, uw: k.uw, uh: k.uh, uzytkow: upf, jednostek: k.nx * k.ny, naJednostke: naJedn, urot: !!k.urot,
+      standard: k.standard, netto: !!k.netto, gap: k.gap ?? 3, margin: k.margin ?? 0 },
+    bloki: B?.poziomy?.length ? B.poziomy.map((p) => ({ krok: p.krok.id, typ: p.krok.typ, nx: p.nx, ny: p.ny, uw: p.uw, uh: p.uh, w: p.w, h: p.h, n: p.n, gap: p.gap, gapWewn: p.gapWewn, kolor: p.kolor })) : null,
     cyfra: cyfraInfo,
     uklad: g.placements,
     kanapki,
@@ -386,7 +427,7 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
     wykorzystanie,
     // arkusz2 = linie cięcia arkusza papieru 2 (ten sam układ co papier 1, gdy format jak papier 1)
     ciecia: { arkusz: cieciaArkusz, arkusz2: p2 ? p2.ciec ?? cieciaArkusz : 0, kanapka: K ? K.ciec : 0, formatka: cieciaFormatka,
-      stosyArkusz, stosyArkusz1, stosyArkusz2: p2 ? p2.stosy : 0, stosyKanapka, stosyFormatka },
+      stosyArkusz, stosyArkusz1, stosyArkusz2: p2 ? p2.stosy : 0, stosyKanapka, stosyFormatka, bloki: blokiCiecia },
   };
 }
 
@@ -396,7 +437,8 @@ function metryki(z, M, arkusz, k, g, cyfraInfo) {
 // na formatce przy wymogu włókna produktu. Reguły maszyn i stacji nie odrzucają wariantu — dają ostrzeżenia.
 // f = { w, h, wlokno: "dlugie" | "krotkie", nx, ny (0 = najwięcej), urot: "auto" | true | false }
 export function wariantFormatki(z, M, plan, f) {
-  const { arkusz, uzW, uzH, stacje, maCyfre, gram, gap, kanapki } = plan.ctx;
+  const { arkusz, uzW, uzH, stacje, maCyfre, gram, gap, kanapki, bloki: B } = plan.ctx;
+  const jw = B?.top ? B.top.w : z.uzytek.w, jh = B?.top ? B.top.h : z.uzytek.h;   // jednostka na formatce: blok albo użytek
   // przy wskazanej formatce margines obowiązuje zawsze (także bez cyfry)
   const margin = Number.isFinite(z.margines) ? z.margines : plan.ctx.margin || M.cyfra.margines;
   const fw = f.w, fh = f.h, ostrz = [];
@@ -421,8 +463,8 @@ export function wariantFormatki(z, M, plan, f) {
   // Użytki na formatce: orientacja zgodna z włóknem produktu, najwięcej sztuk; ręczna siatka nadpisuje
   const avW = fw - 2 * margin, avH = fh - 2 * margin;
   const opcje = [false, true].map((urot) => {
-    const uw = urot ? z.uzytek.h : z.uzytek.w, uh = urot ? z.uzytek.w : z.uzytek.h;
-    return { urot, uw, uh, nx: ileWRzedzie(avW, uw, gap), ny: ileWRzedzie(avH, uh, gap), wl: wloknoOK(uw, uh, g, z.uzytek.wlokno) };
+    const uw = urot ? jh : jw, uh = urot ? jw : jh;
+    return { urot, uw, uh, nx: ileWRzedzie(avW, uw, gap), ny: ileWRzedzie(avH, uh, gap), wl: uzytekWlokno(z, B, urot, g) };
   });
   let o = f.urot === true || f.urot === false ? opcje.find((x) => x.urot === f.urot) : null;
   if (!o) {
@@ -437,7 +479,7 @@ export function wariantFormatki(z, M, plan, f) {
     if (need.w > fw + EPS || need.h > fh + EPS) ostrz.push(`Siatka ${rx} × ${ry} nie mieści się w formatce — potrzeba ${need.w} × ${need.h} mm (z marginesem ${margin} mm i rozcinką ${gap} mm).`);
     nx = rx; ny = ry;
   }
-  if (!nx || !ny) return { pusty: true, ostrzezenia: [...ostrz, `Użytek ${z.uzytek.w} × ${z.uzytek.h} mm nie mieści się na formatce ${fw} × ${fh} mm z marginesem ${margin} mm.`] };
+  if (!nx || !ny) return { pusty: true, ostrzezenia: [...ostrz, B?.top ? `Blok ${Math.round(jw)} × ${Math.round(jh)} mm (własna formatka technologii) nie mieści się na formatce ${fw} × ${fh} mm z marginesem ${margin} mm.` : `Użytek ${z.uzytek.w} × ${z.uzytek.h} mm nie mieści się na formatce ${fw} × ${fh} mm z marginesem ${margin} mm.`] };
   if (maCyfre) {
     const c = cyfraPrzyjmie(fw, fh, g, gram, M.cyfra, z.pozwolBypass);
     if (!c.ok) ostrz.push(`${M.cyfra.nazwa}: ${c.powod}${c.powod.includes("włókno") ? " (zalecenie producentów maszyn — decyzja operatora)" : ""}.`);
@@ -445,7 +487,7 @@ export function wariantFormatki(z, M, plan, f) {
   for (const st of stacje) if (!miesciSie(fw, fh, st)) ostrz.push(`${st.nazwa}: formatka większa niż ${st.maxA} × ${st.maxB} mm.`);
   const cInfo = maCyfre ? (() => { const a = cyfraPrzyjmie(fw, fh, g, 0, M.cyfra, true); return a.ok ? a : null; })() : null;
   const k = { uw: o.uw, uh: o.uh, urot: o.urot, nx, ny, fw, fh, standard: false, wybrana: true, gap, margin };
-  const m = metryki(z, M, arkusz, k, placement, cInfo);
+  const m = metryki(z, M, arkusz, k, placement, cInfo, B);
   if (toSamo) { m.ciecia.arkusz = 0; if (m.papier2?.jakPapier1) m.ciecia.arkusz2 = 0; }
   if (m.papier2?.ostrzezenie) ostrz.push(m.papier2.ostrzezenie);
   m.id = "wybrana"; m.wybrana = true; m.ostrzezenia = ostrz;

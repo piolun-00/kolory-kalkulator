@@ -42,6 +42,14 @@ export const MASZYNY = {
 export const OPIEKUNOWIE = [{ ini: "MP", imie: "Mateusz", kolor: "#257de0" }, { ini: "AKK", imie: "Asia", kolor: "#ee7fac" }];
 export const KOLORY_OPIEKUNOW = ["#257de0", "#ee7fac", "#008a17", "#6a4ce2", "#00b894", "#f2a600"];
 
+// Kolory technologii na impozycji i w ścieżce (17.12.2026): stały kolor typu technologii, żeby na rzucie było widać, która
+// formatka / blok należy do której technologii. Paleta kategoryczna w ustalonej kolejności, sprawdzona walidatorem
+// (rozróżnialna przy zaburzeniach widzenia barw; jasne kolory zawsze z podpisem). Przypisanie slotów — w engine/sciezka.js.
+export const KOLORY_TECHNOLOGII = {
+  paleta: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  ciecie: "#6b6b6b", inne: "#9c9c9c",
+};
+
 // Terminy realizacji: „pilne”, gdy do terminu zostało ≤ prog dni (ROBOCZO 3, dni kalendarzowe).
 export const TERMINY = { prog: 3 };
 

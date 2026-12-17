@@ -402,3 +402,49 @@ input[type=date].mini { width: auto; }
 .porownanie .tbl small { color: var(--muted); font-weight: 400; }
 .inline-tag { display: inline !important; font-size: 11px; background: var(--soft); padding: 1px 6px; border-radius: 8px; margin-left: 4px; }
 .status.is--draft { background: none; box-shadow: inset 0 0 0 1px #c9c9c3; color: var(--fg); }
+
+/* Specyfikacja (17.12.2026): zakładki, kroki ścieżki, kolory technologii, własne formatki */
+.spec-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.spec-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: inherit; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
+.spec-tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); font-weight: 500; }
+.spec-tabs button small { color: var(--muted); font-size: 11px; margin-left: 4px; }
+.spec-tabs button i { font-style: normal; color: #f47230; font-size: 9px; margin-left: 4px; vertical-align: 1px; }
+.spec-tabs .is--dodaj { color: var(--muted); border: 1px dashed #c9c9c3; border-radius: 2px; padding: 5px 10px; margin: 2px 0 6px 4px; }
+.spec-tabs .is--dodaj:hover { color: var(--fg); border-color: var(--fg); }
+.kroki { display: grid; gap: 8px; }
+.krok { border: 1px solid var(--line); border-left: 4px solid var(--k); border-radius: 2px; background: var(--panel); }
+.krok__head { display: flex; align-items: center; gap: 6px; }
+.krok__tytul { flex: 1; display: flex; align-items: baseline; gap: 8px; background: none; border: 0; padding: 10px 12px; font: inherit; text-align: left; cursor: pointer; color: var(--fg); }
+.krok__tytul small { color: var(--muted); font-size: 12px; }
+.krok__nr { font-size: 11px; color: var(--muted); min-width: 16px; font-variant-numeric: tabular-nums; }
+.krok__kolor { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--k); flex: none; align-self: center; }
+.krok__akcje { display: flex; gap: 2px; padding-right: 8px; }
+.krok__akcje button { background: none; border: 1px solid transparent; border-radius: 2px; padding: 2px 7px; cursor: pointer; color: var(--muted); font: inherit; }
+.krok__akcje button:hover:not(:disabled) { border-color: var(--line); color: var(--fg); }
+.krok__akcje button:disabled { opacity: .3; cursor: default; }
+.krok__akcje button.is--warn { color: #c0392b; border-color: #c0392b; }
+.krok__body { display: grid; gap: 12px; padding: 4px 12px 14px 34px; }
+.blok { display: grid; gap: 10px; padding: 10px 12px; background: var(--soft); border-radius: 2px; }
+.grid4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.btn.dodaj { justify-self: start; }
+.dodaj-tech { border: 1px dashed #c9c9c3; border-radius: 2px; padding: 10px 12px; display: grid; gap: 10px; }
+.dodaj-tech__head { display: flex; justify-content: space-between; align-items: baseline; }
+.dodaj-tech__lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.dodaj-tech__lista button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; cursor: pointer; font: inherit; color: var(--fg); }
+.dodaj-tech__lista button:hover { border-color: var(--k); }
+.sciezka { list-style: none; margin: 0; padding: 0; display: grid; }
+.sciezka li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sciezka li .link { text-align: left; }
+.sciezka li small { color: var(--muted); font-size: 12px; }
+.sciezka li .krok__akcje { margin-left: auto; padding: 0; }
+.warn.ilosci { display: grid; gap: 8px; }
+.warianty-tbl tr { cursor: pointer; }
+.podsum { display: grid; grid-template-columns: minmax(120px, 42%) 1fr; gap: 16px; align-items: start; padding-top: 10px; border-top: 1px solid var(--line); }
+.podsum__rys { margin: 0; }
+.podsum__rys svg { width: 100%; height: auto; max-height: 260px; }
+.podsum__dane { display: grid; gap: 8px; }
+.podsum__linie { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.podsum__linie b { color: var(--fg); font-weight: 500; }
+.legenda-tech { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.legenda-tech span { display: inline-flex; align-items: center; gap: 5px; }
+.legenda-tech i, .legend .is--tech i { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--k); border-radius: 1px; }

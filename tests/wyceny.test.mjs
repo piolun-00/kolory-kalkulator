@@ -14,14 +14,14 @@ test("nowa wycena: numer W-001, Wariant 1, status robocza", () => {
   const { baza, id } = nowaWycena(bazaWycen(), Z(), { kto: "mateusz" });
   const w = baza.wyceny[0];
   assert.equal(w.id, id); assert.equal(w.numer, "W-001"); assert.equal(w.status, "robocza");
-  assert.equal(w.warianty[0].nazwa, "Wariant 1"); assert.equal(w.klient, "Khorei");
+  assert.equal(w.warianty[0].nazwa, "Opcja 1"); assert.equal(w.klient, "Khorei");
 });
 
 test("wariant 2 = kopia; pola wspólne przechodzą do wszystkich wariantów, technologia zostaje osobna", () => {
   let { baza, id, wariantId: v1 } = nowaWycena(bazaWycen(), Z());
   const r = dodajWariant(baza, id, v1); baza = r.baza;
   const w0 = baza.wyceny[0];
-  assert.equal(w0.warianty.length, 2); assert.equal(w0.warianty[1].nazwa, "Wariant 2");
+  assert.equal(w0.warianty.length, 2); assert.equal(w0.warianty[1].nazwa, "Opcja 2");
   const z2 = { ...w0.warianty[1].z, klient: "Kolory", technologie: { letterpress: { on: true, ustawien: 1 } } };
   baza = zapiszWariant(baza, id, r.wariantId, z2);
   const w = baza.wyceny[0];
@@ -35,7 +35,7 @@ test("akceptacja: wybrany wariant → zlecenie; zaakceptowanego wariantu ani wyc
   const r = dodajWariant(baza, id, v1); baza = r.baza;
   baza = zaakceptuj(baza, id, r.wariantId, { zlecenieId: "z1", numer: "001/MP/Wizytówki", kto: "mateusz" });
   const w = baza.wyceny[0];
-  assert.equal(w.status, "zaakceptowana"); assert.equal(w.akceptacja.wariant, "Wariant 2"); assert.equal(w.akceptacja.numer, "001/MP/Wizytówki");
+  assert.equal(w.status, "zaakceptowana"); assert.equal(w.akceptacja.wariant, "Opcja 2"); assert.equal(w.akceptacja.numer, "001/MP/Wizytówki");
   assert.equal(usunWariant(baza, id, r.wariantId).wyceny[0].warianty.length, 2);
   assert.equal(usunWycene(baza, id).wyceny.length, 1);
   assert.equal(odrzuc(baza, id).wyceny[0].status, "zaakceptowana");

@@ -26,8 +26,21 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
     Bez cyfry każdy wzór na własnych formatkach; na cyfrze wzory mieszane — ROBOCZO jeden układ formatki × N
     (najmniejsze N, przy którym ⌈nakład/N⌉ miejsc każdego wzoru mieści się na formatce), nadwyżki na wzór.
     Klisze / matryce / ustawienia sita, tłoczenia i letterpressu × liczba wzorów; przełącznik `naWzor: false` = wspólne.
+- `engine/sciezka.js` — ŚCIEŻKA PRODUKCJI (17.12.2026, nowe podejście Radka): wycena = rdzeń (format, nakład, kaszerowany,
+  warianty, format druku) + `z.sciezka` — uporządkowane kroki `{ id, typ, strona A|B|AB|null, wariant, blok, …parametry }`.
+  Kolejność kroków = kolejność produkcji (etapy, karta cięcia, tekst). Ten sam typ może wystąpić kilka razy (np. tłoczenie
+  awers + rewers, każde z własną matrycą). Stare wyceny: `sciezkaZ(z)` z `z.technologie` w kolejności `KOLEJNOSC` — liczą się 1:1.
+  `mapaTech(z)` = słownik typ → parametry dla części silnika pytającej „czy jest X”. Kolory technologii: `KOLORY_TECHNOLOGII`
+  (config, paleta kategoryczna z walidatora, stały slot na typ). WŁASNA FORMATKA technologii (`blok`: nx × ny jednostek,
+  orient poziom/pion, rozcinka) = impozycja w impozycji; bloki zagnieżdżają się w kolejności ścieżki (`bloki(z)`), najwyższy
+  jest jednostką na formatce druku (cut.js: `B.top`, `uzytekWlokno`, `ciecia.bloki`). Wycena kroku z blokiem: tłoczenie —
+  montaż = użytki w bloku; sito, letterpress, sztanca — ⌈wydrukowane / użytki w bloku⌉ (ROBOCZO). Warianty produktu
+  (`z.wzoryLista` z `id`, `inny`): suma ilości ≠ nakład → ostrzeżenie z „OK” (`z.iloscPotwierdzona = "nakład:suma"`) albo
+  poprawą; wariant „inny niż wszystkie” idzie na własne formatki, jego kroki (`wariant: id`) liczone od jego ilości.
+  Formularz: zakładki Konfiguracja (informacje, produkt, format druku + podsumowanie i podgląd impozycji, ścieżka z ↑↓,
+  uwagi) · Specyfikacja | Awers + Rewers · Wariant N; „+ Dodaj technologię” (karty kroków z kolorem, parametrami, własną formatką).
 - `engine/wyceny.js` — WYCENY ROBOCZE (10.12.2026, `kk.wyceny` + otwarta para `kk.wycenaAkt`): wycena W-NNN = sprawa klienta
-  z wariantami (pełny formularz każdy; „+ Wariant” = kopia otwartego). Pola WSPOLNE (nazwa, klient, produkt, opiekun, termin,
+  z OPCJAMI OFERTY (17.12 nazwa zmieniona z „wariantów”; pole `warianty` w kodzie; pełny formularz każda; „+ Opcja oferty” = kopia otwartej). Pola WSPOLNE (nazwa, klient, produkt, opiekun, termin,
   materiały) przechodzą do wszystkich wariantów. Statusy robocza → zaakceptowana (wariant + zlecenie + kto, kiedy) | odrzucona
   (przywracalna). Zaakceptowanej nie usuwamy (ślad). „Nowa wycena” niczego nie kasuje. Zakładka „Wyceny robocze”: lista
   (status, opiekun, szukaj), porównanie wariantów obok siebie, jeden tekst dla klienta z wariantami (`tekstWariantow` w tekst.js:
@@ -36,7 +49,7 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   „Warianty cięcia” w podglądzie nazywają się teraz „układy cięcia” (żeby nie mylić z wariantami wyceny).
 - `app/konta.js` — logowanie ETAPU TESTOWEGO: bramka w przeglądarce, konta IMIENNE (nie mailowe — Kolory mają wspólne
   info@kolory.co): admin (Radek, rola admin), marcin (menadżer), mateusz (MP) i asia (AKK) (obsługa klienta), produkcja
-  (jedno konto). Hasła testowe proste („login-1”, np. mateusz-1, decyzja Radka 10.12) — zmienić przed etapem 1. Skrót SHA-256, sesja w `kk.sesja`. Inicjały konta = opiekun nowej wyceny.
+  (jedno konto). Hasła testowe proste („login-1”, np. mateusz-1, decyzja Radka 10.12; admin — „admin1”, 17.12) — zmienić przed etapem 1. Skrót SHA-256, sesja w `kk.sesja`. Inicjały konta = opiekun nowej wyceny.
   ROLE i `moze(konto, prawo)` (ustalone 10.12.2026): admin — wszystko z konfiguracją (maszyny, opiekunowie);
   menadżer — ceny, cenniki, kartoteka, magazyn, statusy, etapy; obsługa — wyceny, zlecenia, statusy, magazyn, etapy (odhacza też etapy);
   produkcja — tylko zlecenia: etapy „Gotowe”, bez cen. Ilość papieru (dostawa, pocięto, zostało, korekta) — każda rola.
@@ -114,7 +127,17 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   niezgodne włókno = liczymy + OSTRZEŻENIE (nie blokada). Zwyżka osobno dla papieru 2. Więcej niż 2 warstwy — nie zdarza się.
 - Wyceny robocze z wariantami (jeden zaakceptowany → zlecenie).
 
+## Ustalone przez Radka (17.12.2026)
+- Nowe podejście do specyfikacji: rdzeń + zakładki (Specyfikacja / Awers + Rewers / warianty), technologie dokładane
+  przyciskiem, kolejność produkcji zmieniana i planowana z góry, własne formatki technologii zagnieżdżone w impozycji,
+  każda technologia ze swoim kolorem na impozycji. Wariant może mieć inną technologię (checkbox „inny niż wszystkie”);
+  ilości wariantów muszą się zgadzać z nakładem albo obsługa potwierdza „OK”. Prosty produkt — jedna zakładka.
+  Format druku w konfiguracji wstępnej z podsumowaniem i podglądem impozycji. Alternatywy dla klienta = „opcje oferty”.
+
 ## Otwarte (do decyzji Radka / Kolorów)
+- Własne formatki technologii (17.12): sito / letterpress / sztanca liczone od liczby bloków (⌈wydrukowane / uż. w bloku⌉) —
+  ok? Stosy przy cięciu bloków liczone z liczby sztuk na poziomie (ROBOCZO). Wariant „inny” zawsze na własnych formatkach.
+  Wyłączenie kaszerowania usuwa kroki rewersu — czy pytać przed usunięciem?
 - Druk cyfrowy przy kaszerowaniu, obie strony: minimalka 30 zł raz na zlecenie (roboczo) czy na każdy papier?
 - Kaszerowanie, obie strony sita / letterpressu („Obie”): roboczo bez mnożenia — ustawienia, matryce i klisze wpisuje się
   łącznie. Czy liczyć ×2 przeloty i ustawienia? Kanapek do kaszerowania liczymy z papieru 1 (papier 2 z własną zwyżką może dać inną liczbę).

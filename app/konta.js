@@ -13,9 +13,10 @@
 // Konta imienne (nie mailowe): Kolory mają wspólną skrzynkę info@kolory.co, a w aplikacji liczy się, KTO pracuje —
 // inicjały trafiają do numeru zlecenia (opiekun), login do historii zleceń i ruchów magazynu.
 // Zmiana hasła: na tym etapie tylko w kodzie (nowy skrót); z serwerem (etap 1) — samodzielnie w aplikacji.
-// ETAP TESTOWY (decyzja Radka 10.12.2026): hasła proste — „login-1” (np. mateusz-1). Przed wspólną bazą zmienić na prawdziwe.
+// ETAP TESTOWY (decyzja Radka 10.12.2026): hasła proste — „login-1” (np. mateusz-1); admin — „admin1” (Radek, 17.12.2026).
+// Przed wspólną bazą zmienić na prawdziwe.
 export const KONTA = [
-  { login: "admin", hash: "b18513b3d9d42fa65975436ce527a33e29662c175937ef95c73b8cdac680ec14", imie: "Admin", ini: "", rola: "admin" },
+  { login: "admin", hash: "e2fdcd4663d9b32b7595e9ad7f0d9497c1e4407accf5b9e8e73856fb0ee7236f", imie: "Admin", ini: "", rola: "admin" },
   { login: "marcin", hash: "5e6636efa61fa1b6491807c0dfcad5bb2634d2a7ddd0960e9f1ee4387418db73", imie: "Marcin", ini: "", rola: "menadzer" },
   { login: "mateusz", hash: "5278f32d06d5515f7bd59a8239ed04865549c3fb0856e2cf9b8ce3c9e7fd6602", imie: "Mateusz", ini: "MP", rola: "obsluga" },
   { login: "asia", hash: "3ddcce8b52b9b5da58a438ed62cdfee16e02769a0dc71e1b825de50db8c54f30", imie: "Asia", ini: "AKK", rola: "obsluga" },

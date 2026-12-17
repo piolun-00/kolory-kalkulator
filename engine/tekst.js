@@ -12,6 +12,8 @@
 //   Introligatorka: …
 // Zmienia się tylko pierwsza linia (tytuł). Funkcje są czyste — tak samo wywoła je CRM i agent.
 
+import { sciezkaZ, mapaTech } from "./sciezka.js";
+
 const liczba = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
 const kwota = (v) => new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
 
@@ -41,46 +43,50 @@ function papierOpis(p) {
 }
 
 // Strona kanapki przy kaszerowaniu (A = papier 1, B = papier 2)
-const strona = (T, t) => (T.kaszerowanie?.on ? ` (${t?.strona === "B" ? "strona B" : t?.strona === "AB" ? "obie strony" : "strona A"})` : "");
-function drukOpis(T) {
-  const d = [];
-  if (T.cyfra?.on) d.push(`cyfrowy ${T.cyfra.kolor}${strona(T, T.cyfra)}`);
-  if (T.sito?.on) d.push(`sitodruk — ${(T.sito.rodzaj || "").toLowerCase()}${strona(T, T.sito)}`);
-  if (T.letterpress?.on) d.push(`letterpress${T.letterpress.ustawien > 1 ? `, ${T.letterpress.ustawien} kolory` : ""}${strona(T, T.letterpress)}`);
-  if (T.tloczenie?.on) d.push(`tłoczenie ${liczba(T.tloczenie.a)}x${liczba(T.tloczenie.b)} cm${T.kaszerowanie?.on ? strona(T, T.tloczenie) : T.tloczenie.strony > 1 ? `, ${T.tloczenie.strony} strony` : ""}`);
-  return d.join(" + ") || "bez druku";
+const strona = (kasz, t) => (kasz ? ` (${t?.strona === "B" ? "strona B" : t?.strona === "AB" ? "obie strony" : "strona A"})` : "");
+// Opis kroku ścieżki do tekstu: [linia, opis] — „Druk” (druk i uszlachetnienia) albo „Introligatorka”
+function opisKroku(t, kasz) {
+  switch (t.typ) {
+    case "cyfra": return ["druk", `cyfrowy ${t.kolor}${strona(kasz, t)}`];
+    case "sito": return ["druk", `sitodruk — ${(t.rodzaj || "").toLowerCase()}${strona(kasz, t)}`];
+    case "letterpress": return ["druk", `letterpress${t.ustawien > 1 ? `, ${t.ustawien} kolory` : ""}${strona(kasz, t)}`];
+    case "tloczenie": return ["druk", `tłoczenie ${liczba(t.a)}x${liczba(t.b)} cm${kasz ? strona(kasz, t) : t.strony > 1 ? `, ${t.strony} strony` : ""}`];
+    case "foliowanie": return ["intro", kasz ? `foliowanie${strona(kasz, t)}` : `foliowanie ${t.strony === 2 ? "dwustronne" : "jednostronne"}`];
+    case "bigowanie": return ["intro", `bigowanie (${t.big} ${t.big === 1 ? "biga" : "bigi"})`];
+    case "wiercenie": return ["intro", `wiercenie (${t.otworow} otw.)`];
+    case "edycja": return [null, ""];
+    case "ciecie": return ["intro", "cięcie"];
+    default: return ["intro", { kaszerowanie: "kaszerowanie", sztancowanie: "sztancowanie", barwienie: "barwienie krawędzi", rozkowanie: "rożkowanie",
+      laser: "cięcie laserem", ploter: "nacinanie ploterem", oczkowanie: "oczkowanie", blona: "podklejanie błony", szycie: "szycie drutem", nfc: "tag NFC" }[t.typ] || t.typ];
+  }
 }
-
-const WYKONCZENIE = [
-  ["kaszerowanie", "kaszerowanie"], ["foliowanie", (t, T) => (T.kaszerowanie?.on ? `foliowanie${strona(T, t)}` : `foliowanie ${t.strony === 2 ? "dwustronne" : "jednostronne"}`)],
-  ["sztancowanie", "sztancowanie"], ["bigowanie", (t) => `bigowanie (${t.big} ${t.big === 1 ? "biga" : "bigi"})`],
-  ["barwienie", "barwienie krawędzi"], ["rozkowanie", "rożkowanie"], ["laser", "cięcie laserem"], ["ploter", "nacinanie ploterem"],
-  ["oczkowanie", "oczkowanie"], ["blona", "podklejanie błony"], ["szycie", "szycie drutem"], ["nfc", "tag NFC"],
-  ["wiercenie", (t) => `wiercenie (${t.otworow} otw.)`], ["ciecie", "cięcie"],
-];
 
 // Nakład: „300 szt.”, „500 szt. (5 wzorów po 100 szt.)” albo lista wzorów z różnymi nakładami
 const wzorow = (n) => `${n} ${n === 1 ? "wzór" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "wzory" : "wzorów"}`;
-function nakladOpis(z) {
-  const L = (z.wzoryRozne && Array.isArray(z.wzoryLista) ? z.wzoryLista : []).filter((w) => w.naklad > 0);
+function nakladOpis(z, S, kasz) {
+  const L = (z.wzoryRozne && Array.isArray(z.wzoryLista) ? z.wzoryLista : []).map((w, i) => ({ ...w, id: w.id || `w${i + 1}`, nr: i + 1 })).filter((w) => w.naklad > 0);
   if (L.length > 1) {
     const suma = L.reduce((a, w) => a + w.naklad, 0);
-    return [`Nakład: ${suma} szt. (${wzorow(L.length)})`, ...L.map((w, i) => `    ${(w.nazwa || "").trim() || `Wzór ${i + 1}`}: ${w.naklad} szt.`)];
+    // Wariant „inny niż wszystkie”: jego dodatkowe technologie w nawiasie
+    const extra = (w) => { const d = S.filter((k) => k.wariant === w.id).map((k) => opisKroku(k, kasz)[1]).filter(Boolean); return d.length ? ` (dodatkowo: ${d.join(", ")})` : ""; };
+    return [`Nakład: ${suma} szt. (${wzorow(L.length)})`, ...L.map((w) => `    ${(w.nazwa || "").trim() || `Wariant ${w.nr}`}: ${w.naklad} szt.${extra(w)}`)];
   }
   const n = Math.max(1, z.wzory || 1);
   return [`Nakład: ${z.naklad} szt.${n > 1 ? ` (${wzorow(n)} po ${Math.ceil(z.naklad / n)} szt.)` : ""}`];
 }
 
 // Pełny tekst. opcje: { numer, cena: { netto, sztNetto } | null }
+// Kolejność w liniach „Druk” i „Introligatorka” = kolejność ścieżki produkcji (17.12.2026)
 export function tekstWyceny(z, opcje = {}) {
-  const T = z.technologie || {};
+  const T = mapaTech(z), S = sciezkaZ(z), kasz = !!T.kaszerowanie?.on;
+  const wspolne = S.filter((k) => !k.wariant).map((k) => opisKroku(k, kasz));
   const linie = [tytul(z, opcje.numer)];
   linie.push(`Format: ${liczba(z.uzytek.w)}x${liczba(z.uzytek.h)} mm`);
-  linie.push(...nakladOpis(z));
-  const p1 = papierOpis(z.papier), p2 = T.kaszerowanie?.on ? papierOpis(z.papier2) : "";
-  linie.push(`Papier: ${p1}${T.kaszerowanie?.on ? ` + ${p2 || "papier 2"} (kaszerowane)` : ""}`);
-  linie.push(`Druk: ${drukOpis(T)}`);
-  const intro = WYKONCZENIE.filter(([k]) => T[k]?.on).map(([k, l]) => (typeof l === "function" ? l(T[k], T) : l));
+  linie.push(...nakladOpis(z, S, kasz));
+  const p1 = papierOpis(z.papier), p2 = kasz ? papierOpis(z.papier2) : "";
+  linie.push(`Papier: ${p1}${kasz ? ` + ${p2 || "papier 2"} (kaszerowane)` : ""}`);
+  linie.push(`Druk: ${wspolne.filter(([g]) => g === "druk").map(([, o]) => o).join(" + ") || "bez druku"}`);
+  const intro = wspolne.filter(([g]) => g === "intro").map(([, o]) => o);
   if (intro.length) { const t = intro.join(", "); linie.push(`Introligatorka: ${t[0].toUpperCase()}${t.slice(1)}`); }
   if (z.uwagiKlient?.trim()) linie.push(`Uwagi: ${z.uwagiKlient.trim()}`);
   if (opcje.cena) linie.push(`Cena: ${kwota(opcje.cena.netto)} zł netto (${kwota(opcje.cena.sztNetto)} zł/szt.)`);
