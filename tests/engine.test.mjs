@@ -267,7 +267,7 @@ test("Więcej wzorów niż miejsc na formatce: kilka układów, ⌈Σ / miejsc�
 test("Lista wzorów: różne nakłady z formularza albo równy podział (arkusz: C6, C9)", () => {
   assert.deepEqual(listaWzorow({ naklad: 500, wzory: 2 }).map((w) => w.naklad), [250, 250]);
   assert.deepEqual(listaWzorow({ naklad: 0, wzory: 1, wzoryRozne: true, wzoryLista: [{ nazwa: "A", naklad: 100 }, { nazwa: "", naklad: 50 }, { nazwa: "C", naklad: 0 }] }),
-    [{ id: "w1", nazwa: "A", naklad: 100, inny: false }, { id: "w2", nazwa: "Wariant 2", naklad: 50, inny: false }]);   // 17.12: warianty z id
+    [{ id: "w1", nazwa: "A", naklad: 100, inny: false }, { id: "w2", nazwa: "Wzór 2", naklad: 50, inny: false }]);   // 17.12: wzory z id
 });
 
 test("Przygotowanie × wzory: każda matryca i ustawienie osobno; wspólne — gdy przełącznik wyłączony", () => {

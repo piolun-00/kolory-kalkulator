@@ -87,7 +87,7 @@ export function usunWariant(baza, wycenaId, wariantId, { kto = "" } = {}) {
   if (!w || w.warianty.length < 2 || w.akceptacja?.wariantId === wariantId) return baza;
   const v = w.warianty.find((x) => x.id === wariantId);
   w.warianty = w.warianty.filter((x) => x.id !== wariantId);
-  w.historia.push({ data: teraz(), kto, opis: `Usunięto ${v?.nazwa || "wariant"}` });
+  w.historia.push({ data: teraz(), kto, opis: `Usunięto ${v?.nazwa || "opcję"}` });
   return b;
 }
 

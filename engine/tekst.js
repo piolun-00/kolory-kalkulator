@@ -77,7 +77,7 @@ function nakladOpis(z, S, kasz) {
       }
       const d = S.filter((k) => k.wariant === w.id).map((k) => opisKroku(k, kasz)[1]).filter(Boolean); return d.length ? ` (dodatkowo: ${d.join(", ")})` : "";
     };
-    return [`Nakład: ${suma} szt. (${wzorow(L.length)})`, ...L.map((w) => `    ${(w.nazwa || "").trim() || `Wariant ${w.nr}`}: ${w.naklad} szt.${extra(w)}`)];
+    return [`Nakład: ${suma} szt. (${wzorow(L.length)})`, ...L.map((w) => `    ${(w.nazwa || "").trim() || `Wzór ${w.nr}`}: ${w.naklad} szt.${extra(w)}`)];
   }
   const n = Math.max(1, z.wzory || 1);
   return [`Nakład: ${z.naklad} szt.${n > 1 ? ` (${wzorow(n)} po ${Math.ceil(z.naklad / n)} szt.)` : ""}`];

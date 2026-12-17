@@ -313,7 +313,7 @@ export function listaWzorow(z) {
   // id i „inny” (wariant z inną technologią niż wspólna — idzie na własne formatki, jego kroki liczone od jego ilości);
   // numer i id z pozycji na liście, zanim odpadną warianty bez ilości
   const L = (z.wzoryRozne && Array.isArray(z.wzoryLista) ? z.wzoryLista : [])
-    .map((w, i) => ({ id: w.id || `w${i + 1}`, nazwa: (w.nazwa || "").trim() || `Wariant ${i + 1}`, naklad: Math.round(w.naklad), inny: !!w.inny }))
+    .map((w, i) => ({ id: w.id || `w${i + 1}`, nazwa: (w.nazwa || "").trim() || `Wzór ${i + 1}`, naklad: Math.round(w.naklad), inny: !!w.inny }))
     .filter((w) => w.naklad > 0);
   if (L.length) return L;
   const n = Math.max(1, z.wzory || 1), q = Math.ceil(z.naklad / n);

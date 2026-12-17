@@ -34,7 +34,7 @@ export function grupyProdukcji(z) {
   const grupy = [];
   if (wspolne.length) grupy.push({ id: "wspolna", nazwa: wspolne.length === L.length ? "" : "Specyfikacja wspólna", warianty: wspolne.map((w) => w.id),
     z: { ...z, wzoryLista: wspolne, naklad: wspolne.reduce((a, w) => a + (Math.round(w.naklad) || 0), 0) } });
-  for (const w of L.filter((x) => x.wlasna && x.naklad > 0)) grupy.push({ id: w.id, nazwa: w.nazwa || "Wariant", warianty: [w.id], z: zWariantu(z, w) });
+  for (const w of L.filter((x) => x.wlasna && x.naklad > 0)) grupy.push({ id: w.id, nazwa: w.nazwa || "Wzór", warianty: [w.id], z: zWariantu(z, w) });
   return grupy;
 }
 
@@ -80,7 +80,7 @@ export function powielWariant(z, id) {
   const n = kopia(z);
   const i = n.wzoryLista.findIndex((w) => w.id === id);
   if (i < 0) return { z, id: null };
-  const nowy = { ...kopia(n.wzoryLista[i]), id: nowyIdWariantu(), nazwa: `${n.wzoryLista[i].nazwa || `Wariant ${i + 1}`} (kopia)`, naklad: 0 };
+  const nowy = { ...kopia(n.wzoryLista[i]), id: nowyIdWariantu(), nazwa: `${n.wzoryLista[i].nazwa || `Wzór ${i + 1}`} (kopia)`, naklad: 0 };
   n.wzoryLista.splice(i + 1, 0, nowy);
   return { z: kopiujKrokiWariantu(n, id, nowy.id), id: nowy.id };
 }

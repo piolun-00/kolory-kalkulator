@@ -32,7 +32,7 @@ export function etapyProdukcji(z, s = null) {
   // Kaszerowanie (ustalone 10.12.2026): druk cyfrowy przed nim (każdy papier osobno), uszlachetnienia po nim.
   const kasz = !!T.kaszerowanie?.on;
   const str = (t) => (kasz && TYPY[t.typ]?.strona ? ` — ${t.strona === "B" ? "strona B" : t.strona === "AB" ? "obie strony" : "strona A"}` : "");
-  const wariant = (t) => { if (!t.wariant) return ""; const L = z.wzoryLista || []; const i = L.findIndex((w, j) => (w.id || `w${j + 1}`) === t.wariant); return i < 0 ? "" : ` — ${(L[i].nazwa || "").trim() || `Wariant ${i + 1}`}`; };
+  const wariant = (t) => { if (!t.wariant) return ""; const L = z.wzoryLista || []; const i = L.findIndex((w, j) => (w.id || `w${j + 1}`) === t.wariant); return i < 0 ? "" : ` — ${(L[i].nazwa || "").trim() || `Wzór ${i + 1}`}`; };
   const B = blokiSciezki(z);
   for (const t of S) {
     if (t.typ === "edycja") continue;

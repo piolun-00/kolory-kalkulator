@@ -93,6 +93,9 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   także na arkuszu (`wnetrzeFormatki`, `koloryImpozycji`, `LegendaRzutu`). Pod rzutem „Poziomy impozycji — co z czego
   powstaje” (`PoziomyImpozycji`): kanapka → formatka druku → formatki technologii → pojedynczy użytek (netto + spady),
   każdy osobno z wymiarem i liczbą użytków.
+- NAZEWNICTWO (Radek 17.12.2026): w interfejsie „WZÓR” (nie „wariant”) — „Czy produkt ma kilka wzorów?”, zakładki Wzór 1…N,
+  „+ Wzór”, „Powiel wzór”. W kodzie pola zostają (`wzoryLista`, `k.wariant`, `warianty.js`). Alternatywy dla klienta to
+  nadal „opcje oferty”. Stare pole „Wzory (równy podział)” widać tylko w starych wycenach (z.wzory > 1).
 - PRZEBIEG WYCENY (Radek 17.12.2026, ZAKŁADKA = STRONA W DRUKU): zakładka INFORMACJE (zlecenie zawsze rozwinięte, produkt:
   format netto, nakład, pytania „Czy kaszerowany?” / „Czy ma warianty?” + lista wariantów z ilością, uwagi). Potem
   „+ Dodaj produkt” (`z.produktDodany`) → zakładki stron, bez podzakładek:
