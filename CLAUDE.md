@@ -85,8 +85,13 @@ UI i komentarze po polsku. Styl i tokeny 1:1 z edytora brandmanuala (piolun-00/b
   schowana, zamyka się po wyborze / kliknięciu obok / Esc; nazwa widoku w pasku). Opcje oferty — menu przy numerze wyceny
   w górnym pasku (`OpcjeMenu`: lista z cenami, nowa opcja = kopia, nazwa, usuń, porównaj), nie w formularzu. Podgląd: (rzut cięcia SVG, wycena, tekst, papier;
   układy cięcia i karta cięcia — zwijane karty `KartaZw`, domyślnie zwinięte, stan w `kk.karty`).
-- UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”): konfiguracja i specyfikacja
-  w JEDNEJ zakładce (Specyfikacja | Awers), potem Rewers i warianty. Dane zlecenia (nazwa, klient, produkt, opiekun, termin, materiały) ZAWSZE rozwinięte (Radek 17.12). Na wierzchu też: format, nakład,
+- PRZEBIEG WYCENY (Radek 17.12.2026): „Nowa wycena” → zakładka SPECYFIKACJA ZLECENIA (zawsze pierwsza): Zlecenie (nazwa,
+  klient, opiekun, termin, materiały) · Produkt (nazwa produktu, format, nakład, pytania „Czy kaszerowany?”, „Czy ma
+  warianty?” + lista wariantów z ilością i „inna techn.”) · Format druku + podsumowanie · bez kaszerowania: Papier
+  i Technologie tutaj; z kaszerowaniem: papier i technologie stron w zakładkach AWERS / REWERS, tu technologie całej
+  kanapki (typy bez strony). Zakładki wariantów tylko dla wariantów z inną technologią. Włączenie wariantów = 2 warianty,
+  nakład na pół. Pasek zakładek przyklejony przy przewijaniu (sticky).
+- UPROSZCZENIE (Radek 17.12.2026: „upraszczamy ile się da, styl zostaje, nieistotne chowamy”). Dane zlecenia (nazwa, klient, produkt, opiekun, termin, materiały) ZAWSZE rozwinięte (Radek 17.12). Na wierzchu też: format, nakład,
   kaszerowany / warianty, format druku + krótkie podsumowanie, papier (arkusz, włókno, gramatura, cena), technologie.
   Reszta pod „Więcej” (`Wiecej`, stan w `kk.wiecej`): spady/włókno/wzory, dobór
   automatyczny/margines/siatka, grubość/zwyżka/liczę po, cała ścieżka (przy kaszerowaniu / wariantach), uwagi i wysyłka.

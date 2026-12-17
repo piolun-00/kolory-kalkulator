@@ -510,3 +510,21 @@ input[type=date].mini { width: auto; }
 @media (max-width: 1100px) {
   .app { grid-template-columns: 1fr; grid-template-rows: 52px minmax(0, 1fr) 70vh; grid-template-areas: "top" "panel" "preview"; }
 }
+
+/* Specyfikacja zlecenia (17.12.2026): przyklejone zakładki, pytania o kaszerowanie i warianty, lista wariantów */
+.panel__inner > .spec-tabs { position: sticky; top: 0; z-index: 20; background: var(--bg); margin: -20px -20px 4px; padding: 12px 20px 0; }
+.pytania { display: grid; gap: 10px; }
+.pytanie { display: grid; gap: 6px; }
+.pytanie > span { font-size: 13px; color: var(--muted); }
+.warianty-lista { display: grid; gap: 6px; }
+.warianty-lista__head, .warianty-lista__wiersz { display: grid; grid-template-columns: minmax(0, 1fr) 120px 72px 24px; gap: 8px; align-items: center; }
+.warianty-lista__head { font-size: 12px; color: var(--muted); }
+.warianty-lista__head span:nth-child(3), .warianty-lista__wiersz input[type="checkbox"] { justify-self: center; }
+.warianty-lista__wiersz input[type="text"] { width: 100%; }
+.warianty-lista__wiersz .f { margin: 0; }
+.warianty-lista__dol { display: flex; justify-content: space-between; align-items: baseline; padding-top: 4px; font-size: 13px; }
+.warianty-lista__dol .is--warn { color: #b45309; font-weight: 500; }
+.podblok--info p { margin: 0; font-size: 13px; }
+.warianty-lista__wiersz input[type="text"] { border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 7px 9px; font: inherit; }
+.warianty-lista__wiersz input[type="text"]:focus { outline: 2px solid var(--fg); outline-offset: -1px; }
+.warianty-lista__wiersz .f__label:empty { display: none; }
